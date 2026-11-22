@@ -22,6 +22,7 @@ Start here if you are a new AI session picking this up. Update this file in the 
 - Local test: `PORT=4012 node server.js` (in-memory; `KJ_PIN=1111 GEOFENCE=off` for scripted tests), Playwright via `NODE_PATH=$(npm root -g)`. Kill with `fuser -k 4012/tcp`.
 
 ## Change log (newest first)
+- 2026-11-21 Website (/site) smoother on open: Google fonts use display=optional (no heading font swap jump mid-open), no backdrop blur on the sticky nav and phone bottom bar (solid colors), floating logo starts moving after 1.5s on its own layer, anything already on screen at open shows without fade, Up next keeps room for 3 rows while loading and shows 3 (matches the singer app).
 - 2026-11-20 Paid "Lock your spot" move-ups are off again. Bug: setMoney(on) (turning tips back on from Bar Owner / Tonight) also set `bump` on, so move-ups came back. Now tips back on leaves `bump` alone; move-ups only come back from their own switch (Bar Owner → Lock your spot). One-time boot fix `fix:bump_off_20261120` set `bump` off.
 - 2026-11-19 Singer app: the floating "My time to sing" clock (#myClk) is off (paintMyClock returns early). The singer's card still shows their # and how many are ahead; the time to sing isn't shown anywhere now (it was moved off the card earlier).
 - 2026-11-18 Ads banner (daily promos, /ads) is managers-and-above only: "Ads banner" tab in the Owner and Manager apps; Daily ads link removed from the KJ page; /api/kj/promos* return 403 to DJs. Inside the app tabs the ads page hides its ← Queue link, and install.js never shows the install bar in a frame.
