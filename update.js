@@ -15,7 +15,14 @@
     if (!hadController) { hadController = true; return; }      // first install: nothing to refresh
     if (reloaded) return; reloaded = true;
     // don't interrupt someone typing: wait until they're not in a text box
-    var go = function () { var a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return setTimeout(go, 3000); location.reload(); };
+    var go = function () {
+      try { if (window.top !== window) return; } catch (e) { return; }
+      var a = document.activeElement; try { while (a && a.tagName === "IFRAME" && a.contentDocument) a = a.contentDocument.activeElement; } catch (e) {}
+      if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return setTimeout(go, 3000);
+      var L = 0, now = Date.now(); try { L = Number(localStorage.getItem("dive_autoreload_at")) || 0; } catch (e) {}
+      if (now - L < 300000) return;
+      try { localStorage.setItem("dive_autoreload_at", String(now)); } catch (e) {}
+      location.reload(); };
     go();
   });
 })();
@@ -27,9 +34,16 @@
   var meta = document.querySelector('meta[name="dive-build"]'), mine = meta && meta.content;
   if (!mine || !window.fetch) return;
   var pending = false, target = "";
-  function go() {
+  // inside the Owner / Manager app tabs the page never reloads itself: the app around it reloads once and brings every tab up to date
+  var framed = false; try { framed = window.top !== window; } catch (e) { framed = true; }
+  function typing() {   // also looks inside the app tabs (a frame's text box shows up here as the IFRAME)
     var a = document.activeElement;
-    if ((a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) || document.querySelector(".tmodal:not([hidden]),.forcepin:not([hidden]),#vidWork:not([hidden]),.sugg:not([hidden])") || document.body.classList.contains("posting")) return setTimeout(go, 3000);   // not while posting, making a video or picking a song
+    try { while (a && a.tagName === "IFRAME" && a.contentDocument) a = a.contentDocument.activeElement; } catch (e) {}
+    return !!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName));
+  }
+  function go() {
+    if (framed) return;
+    if (typing() || document.querySelector(".tmodal:not([hidden]),.forcepin:not([hidden]),#vidWork:not([hidden]),.sugg:not([hidden])") || document.body.classList.contains("posting")) return setTimeout(go, 3000);   // not while posting, making a video or picking a song
     // loop guard: never reload twice for the SAME new version within 5 minutes (a phone can't get stuck reloading itself),
     // but every newer version still goes through, so quick back-to-back updates reach everyone
     var k = "dive_autoreload", now = Date.now(), rec = "", ok = true;
@@ -38,14 +52,20 @@
     rec = get(); if (rec === null) return;
     var p = rec.split("|"), lastTarget = p[0], lastAt = Number(p[1]) || 0;
     if (lastTarget === target && now - lastAt < 300000) return setTimeout(go, 300000 - (now - lastAt) + 2000);
+    // and never more than one automatic reload every 5 minutes on this phone, whatever the version (no reload chains)
+    var L = 0; try { L = Number(localStorage.getItem("dive_autoreload_at")) || 0; } catch (e) {}
+    if (now - L < 300000) return setTimeout(go, 300000 - (now - L) + 2000);
+    try { localStorage.setItem("dive_autoreload_at", String(now)); } catch (e) {}
     put(target + "|" + now);
     location.reload();
   }
+  function seen(b) { target = b; if (!pending) { pending = true; setTimeout(go, 1500); } }
+  if (!framed) window.__diveSawBuild = seen;   // a tab inside the Owner / Manager app tells the app around it
   window.diveNewBuild = function () { return pending; };
   var orig = window.fetch;
   window.fetch = function () {
     return orig.apply(this, arguments).then(function (r) {
-      try { var b = r.headers.get("x-dive-build"); if (b && b !== mine) { target = b; if (!pending) { pending = true; setTimeout(go, 1500); } } } catch (e) {}
+      try { var b = r.headers.get("x-dive-build"); if (b && b !== mine) { if (framed) { try { window.top.__diveSawBuild && window.top.__diveSawBuild(b); } catch (e) {} } else seen(b); } } catch (e) {}
       return r;
     });
   };
