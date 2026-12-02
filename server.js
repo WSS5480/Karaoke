@@ -2905,6 +2905,7 @@ db.init().then(async () => {
     const fix = (await nameFixLog()).filter(x => (x.rows || []).some(r => hits.some(h => h.id === r.id)));
     console.log("AUDIT name-fix log entries touching it: " + JSON.stringify(fix.map(x => ({ at: x.at, by: x.by, kind: x.kind, text: x.text }))).slice(0, 2000));
   } catch (e) { console.log("AUDIT failed", e.message); }
+  console.log("Photo reading (menus + band lists): " + (process.env.ANTHROPIC_API_KEY ? "ON (ANTHROPIC_API_KEY is set)" : "OFF (ANTHROPIC_API_KEY not set)"));
   await setupTwilio();
   console.log(TW_READY ? "Twilio ready. Phone sign-in switch: " + ((await db.getSetting("phone_signin")) || process.env.PHONE_SIGNIN || "on") : "Phone sign-in: off (set TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN)");
 }).then(() => app.listen(PORT, () => console.log(`Dive sign-up running on port ${PORT}`)));
