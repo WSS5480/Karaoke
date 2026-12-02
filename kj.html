@@ -66,6 +66,16 @@ h2 span{font-family:var(--body);font-weight:500;letter-spacing:0;text-transform:
 .shoutbar .tk b{color:#ffc93c;font-weight:700}.shoutbar .tk .dj{color:var(--green-hi);font-weight:800}.shoutbar .tk .new{color:var(--ink-2);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 .shoutbar>button{position:relative;font-size:15px;padding:8px 12px;border-radius:10px;letter-spacing:0;text-transform:none;white-space:nowrap}
 .shoutbar>button .badge{position:absolute;top:-7px;right:-6px;background:#ff3d6e;color:#fff;font-size:12px;font-weight:800;border-radius:999px;min-width:20px;height:20px;line-height:20px;text-align:center;padding:0 5px}
+.bandnight{margin:10px 0;border:1px solid #3a2a4a;border-radius:16px;padding:12px;background:#151017;display:flex;flex-direction:column;gap:8px}
+.bandnight.on{border-color:#c77dff;background:linear-gradient(160deg,#1e1229,#131713)}
+.bandnight .bnrow{display:flex;gap:8px;align-items:center;justify-content:space-between}.bandnight .bnrow input{flex:1;min-width:0}
+.bandnight input{width:100%;padding:10px;border-radius:10px;border:1px solid #3a2a4a;background:#0d110d;color:inherit;font:inherit}
+.bandnight #bnMore{display:flex;flex-direction:column;gap:8px}.bandnight #bnMore[hidden]{display:none}
+.bandnight #bnSave{min-height:42px;border-radius:999px;border:1px solid #c77dff;background:transparent;color:#c77dff;font:inherit;font-weight:800}
+.bandnight .bnline{margin:0;font-size:13px;color:#b9a8c8}
+.bntog{width:56px;height:32px;border-radius:999px;background:#333;position:relative;border:0;flex:0 0 56px;cursor:pointer}
+.bntog:after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
+.bntog.on{background:#c77dff}.bntog.on:after{left:28px}
 .bandbar{display:block;width:100%;font:inherit;font-weight:800;font-size:16px;letter-spacing:0;text-transform:none;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:#0f140f;color:var(--ink);cursor:pointer;margin-top:6px}
 .bandbar.on{background:#f5c518;border-color:#f5c518;color:#141015}
 @keyframes tkrun{to{transform:translateX(-100%)}}
@@ -214,6 +224,16 @@ li.locked .t b{color:#5fd36e!important}li.locked .t b::before{content:"🔒 ";}
   <div class="shoutbar" id="shoutBar" aria-live="polite"><div class="tk"><span class="still" id="shoutTkText">Shout-outs from the crowd run here 📣</span></div><button type="button" id="shoutOpen">📢 Announce<span class="badge" id="shoutBadge" hidden>0</span></button></div>
   <button type="button" class="bandbar" id="bandBar">⏸ Pause for band</button>
   </div>
+  <!-- band karaoke: only the KJ page turns it on for the night; the band runs its own line at /band -->
+  <section class="bandnight" id="bandNightCard" aria-labelledby="bnH">
+    <div class="bnrow"><b id="bnH">🎸 Band karaoke tonight</b><button type="button" class="bntog" id="bnTog" aria-pressed="false" aria-label="Band karaoke tonight"></button></div>
+    <div id="bnMore" hidden>
+      <input id="bnName" maxlength="40" placeholder="Band name (singers see this)" aria-label="Band name">
+      <div class="bnrow"><input id="bnStart" maxlength="12" placeholder="Start (10 PM)" aria-label="Start time"><input id="bnEnd" maxlength="12" placeholder="End (12 AM)" aria-label="End time"></div>
+      <button type="button" id="bnSave">Save band name and times</button>
+    </div>
+    <p class="bnline" id="bnLine"></p>
+  </section>
   <div class="install" id="installBar" hidden>
     <img src="/kj-icon-192.png" alt="">
     <div class="tx"><b>Get the Dive KJ app</b><span id="installHow">Open the queue in one tap.</span></div>
@@ -732,11 +752,20 @@ function paintLastClk(){
   el.setAttribute("aria-label", "Last song ends about " + f(L.at) + ". " + $("lastClkS").textContent);
 }
 let bandOn = false;
+let bnState = { on: false };
+function paintBandNight(n){
+  bnState = n || { on: false }; const on = !!bnState.on;
+  $("bnTog").classList.toggle("on", on); $("bnTog").setAttribute("aria-pressed", on); $("bnMore").hidden = !on; $("bandNightCard").classList.toggle("on", on);
+  if(document.activeElement !== $("bnName")) $("bnName").value = bnState.name || ""; if(document.activeElement !== $("bnStart")) $("bnStart").value = bnState.start || ""; if(document.activeElement !== $("bnEnd")) $("bnEnd").value = bnState.end || "";
+  $("bnLine").textContent = on ? "Singers see “Sing with " + (bnState.name || "the band") + "”. " + (bnState.waiting || 0) + " in the band line · " + (bnState.songs || 0) + " songs on the band's list. The band runs its line at /band." : "Off. Turn on for nights the band does live karaoke.";
+}
+$("bnTog").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { on: !bnState.on }); paintBandNight({ ...bnState, ...j.night }); }catch(e){} });
+$("bnSave").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { name: $("bnName").value, start: $("bnStart").value, end: $("bnEnd").value }); paintBandNight({ ...bnState, ...j.night }); $("bnSave").textContent = "Saved ✓"; setTimeout(() => $("bnSave").textContent = "Save band name and times", 1800); }catch(e){} });
 function paintBand(on){ bandOn = !!on; const b = $("bandBar"); b.classList.toggle("on", bandOn); b.textContent = bandOn ? "⏸ PAUSED FOR BAND · tap to resume" : "⏸ Pause for band"; }
 $("bandBar").addEventListener("click", async () => { const want = !bandOn; paintBand(want); try{ const j = await api("/api/kj/bandpause", { on: want }); paintBand(j.band); }catch(e){ paintBand(!want); } });
 function render(){
   if(state && state.me && !state.me.admin && (!state.me.own || !state.me.agreed)) showForcePin();
-  paintMe(); paintBiz(); try{ paintShouts(state.shouts || []); paintBand(state.band); }catch(e){}
+  paintMe(); paintBiz(); try{ paintShouts(state.shouts || []); paintBand(state.band); paintBandNight(state.bandNight); }catch(e){}
   const up = state.queue.find(r => r.status === "up"), waiting = state.queue.filter(r => r.status === "queued");
   const now = $("now"); now.innerHTML = "";
   if(up){ now.textContent = up.name; const s = document.createElement("small"); s.textContent = up.song + (up.artist ? " – " + up.artist : ""); now.appendChild(s);

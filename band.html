@@ -59,13 +59,9 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
     <div class="row" style="justify-content:space-between"><div><h1>🎸 <span id="bandTitle">Band karaoke</span></h1><p class="sub" id="meLine"></p></div><button id="out" style="flex:0 0 auto">Sign out</button></div>
 
     <section class="band" aria-labelledby="nightH">
-      <div class="sw"><h2 id="nightH">Band karaoke tonight</h2><button class="tog" id="tog" type="button" aria-label="Band karaoke tonight"></button></div>
-      <p class="sub" id="nightHelp">When this is on, singers see a "Sing with the band" choice in the app.</p>
-      <input id="bandName" maxlength="40" placeholder="Band name (shows to singers)" aria-label="Band name">
-      <div class="row"><input id="start" maxlength="12" placeholder="Start (10 PM)" aria-label="Start time"><input id="end" maxlength="12" placeholder="End (12 AM)" aria-label="End time"></div>
-      <button id="saveNight" type="button">Save name and times</button>
+      <h2 id="nightH">Tonight</h2>
+      <p id="nightStatus" style="margin:0;font-weight:800;font-size:18px"></p>
       <p class="sub" id="djLine"></p>
-      <p class="err" id="nightErr" role="alert"></p>
     </section>
 
     <section aria-labelledby="lineH">
@@ -106,8 +102,8 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
   const esc = s => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   function paint(){
     const n = S.night; $("bandTitle").textContent = n.name || "Band karaoke"; $("meLine").textContent = "Signed in as " + S.me.name;
-    $("tog").classList.toggle("on", n.on); $("tog").setAttribute("aria-pressed", n.on);
-    if (document.activeElement !== $("bandName")) $("bandName").value = n.name; if (document.activeElement !== $("start")) $("start").value = n.start; if (document.activeElement !== $("end")) $("end").value = n.end;
+    $("nightStatus").textContent = n.on ? "✅ Band karaoke is ON" + (n.start || n.end ? " · " + [n.start, n.end].filter(Boolean).join(" – ") : "") + ". Singers can sign up with you." : "⏳ Band karaoke is OFF. The KJ turns it on from the KJ page.";
+    $("nightStatus").style.color = n.on ? "#7fe0a4" : "var(--ink2)";
     $("djLine").textContent = S.djPaused ? "⏸ The DJ is paused for the band." : "The DJ line is running. The KJ pauses it for your set.";
     const L = S.line, ol = $("line"); ol.innerHTML = ""; let w = 0;
     $("lineEmpty").hidden = L.length > 0; $("lineCount").textContent = L.filter(r => r.status === "queued").length + " waiting · " + S.sung + " sung";
@@ -131,8 +127,6 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
   }
   async function act(id, a){ $("lineErr").textContent = ""; try { await api("/api/band/" + id + "/" + a, {}); load(); } catch (e) { $("lineErr").textContent = e.message; } }
   $("next").addEventListener("click", async () => { $("lineErr").textContent = ""; $("next").disabled = true; try { await api("/api/band/next", {}); } catch (e) { $("lineErr").textContent = e.message; } load(); });
-  $("tog").addEventListener("click", async () => { $("nightErr").textContent = ""; try { await api("/api/band/night", { on: !S.night.on }); load(); } catch (e) { $("nightErr").textContent = e.message; } });
-  $("saveNight").addEventListener("click", async () => { $("nightErr").className = "err"; $("nightErr").textContent = ""; try { await api("/api/band/night", { name: $("bandName").value, start: $("start").value, end: $("end").value }); $("nightErr").className = "ok"; $("nightErr").textContent = "Saved."; setTimeout(() => $("nightErr").textContent = "", 2000); load(); } catch (e) { $("nightErr").textContent = e.message; } });
   // song list: scan a photo or type it; nothing changes for singers until Save
   const toText = L => L.map(x => x.song + (x.artist ? " - " + x.artist : "")).join("\n");
   const fromText = t => t.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => { const m = l.split(/\s+[-–—]\s+|\s+by\s+/i); return { song: m[0].replace(/^\d+[.)]\s*/, ""), artist: m.slice(1).join(" - ") }; });
