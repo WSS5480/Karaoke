@@ -19,10 +19,11 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--wall);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5;padding:env(safe-area-inset-top,0px) 16px calc(24px + env(safe-area-inset-bottom,0px))}
 main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px;padding-top:16px}
-.lastclk{position:fixed;top:calc(env(safe-area-inset-top,0px) + 150px);right:8px;z-index:900;background:rgba(10,12,10,.92);border:2px solid #39b54a;border-radius:14px;padding:6px 10px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.5);pointer-events:none;min-width:92px}
-.lastclk .k{display:block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#9fae9f;text-transform:uppercase}
-.lastclk .v{display:block;font-size:22px;font-weight:900;color:#5fd36e;font-variant-numeric:tabular-nums;line-height:1.1}
-.lastclk .s{display:block;font-size:11px;color:#9fae9f}
+.lastclk{display:flex;align-items:baseline;justify-content:center;gap:10px;flex-wrap:wrap;background:#0f140f;border:2px solid #39b54a;border-radius:12px;padding:6px 12px;text-align:center}
+.lastclk[hidden]{display:none}
+.lastclk .k{display:inline;font-size:10px;font-weight:800;letter-spacing:.06em;color:#9fae9f;text-transform:uppercase}
+.lastclk .v{display:inline;font-size:20px;font-weight:900;color:#5fd36e;font-variant-numeric:tabular-nums;line-height:1.1}
+.lastclk .s{display:inline;font-size:11px;color:#9fae9f}
 .lastclk.warn{border-color:#f5c518}.lastclk.warn .v{color:#f5c518}
 .lastclk.over{border-color:#ff5050;animation:clkp 1.6s infinite}.lastclk.over .v{color:#ff6b6b}
 @keyframes clkp{50%{box-shadow:0 0 0 4px rgba(255,80,80,.35)}}
@@ -69,7 +70,7 @@ h2 span{font-family:var(--body);font-weight:500;letter-spacing:0;text-transform:
 .bandnight{margin:10px 0;border:1px solid #3a2a4a;border-radius:16px;padding:12px;background:#151017;display:flex;flex-direction:column;gap:8px}
 .bandnight.on{border-color:#c77dff;background:linear-gradient(160deg,#1e1229,#131713)}
 .bandnight .bnrow{display:flex;gap:8px;align-items:center;justify-content:space-between}.bandnight .bnrow input{flex:1;min-width:0}
-.bandnight input{width:100%;padding:10px;border-radius:10px;border:1px solid #3a2a4a;background:#0d110d;color:inherit;font:inherit}
+.bandnight input{letter-spacing:0;text-transform:none;font-size:16px;text-align:left;width:100%;padding:10px;border-radius:10px;border:1px solid #3a2a4a;background:#0d110d;color:inherit;font:inherit}
 .bandnight #bnMore{display:flex;flex-direction:column;gap:8px}.bandnight #bnMore[hidden]{display:none}
 .bandnight #bnSave{min-height:42px;border-radius:999px;border:1px solid #c77dff;background:transparent;color:#c77dff;font:inherit;font-weight:800}
 .bandnight .bnline{margin:0;font-size:13px;color:#b9a8c8}
@@ -223,6 +224,7 @@ li.locked .t b{color:#5fd36e!important}li.locked .t b::before{content:"🔒 ";}
   <div class="topbars" id="topBars">
   <div class="shoutbar" id="shoutBar" aria-live="polite"><div class="tk"><span class="still" id="shoutTkText">Shout-outs from the crowd run here 📣</span></div><button type="button" id="shoutOpen">📢 Announce<span class="badge" id="shoutBadge" hidden>0</span></button></div>
   <button type="button" class="bandbar" id="bandBar">⏸ Pause for band</button>
+  <div class="lastclk" id="lastClk" hidden aria-live="polite"><span class="k">Last song ends</span><span class="v" id="lastClkV">–</span><span class="s" id="lastClkS"></span></div>
   </div>
   <!-- band karaoke: only the KJ page turns it on for the night; the band runs its own line at /band -->
   <section class="bandnight" id="bandNightCard" aria-labelledby="bnH">
@@ -240,7 +242,6 @@ li.locked .t b{color:#5fd36e!important}li.locked .t b::before{content:"🔒 ";}
     <button id="installBtn" type="button">Add</button>
     <button class="x" id="installX" type="button" aria-label="Hide">×</button>
   </div>
-  <div class="lastclk" id="lastClk" hidden aria-live="polite"><span class="k">Last song ends</span><span class="v" id="lastClkV">–</span><span class="s" id="lastClkS"></span></div>
   <header>
     <img src="/logo.png" alt="The Dive on 495">
     <h1>KJ queue</h1>
@@ -1211,10 +1212,7 @@ $("bumpPriceRow").addEventListener("submit", async e => {
 })();
 </script>
 <script>
-(function(){ const tb = document.getElementById("topBars"), ck = document.getElementById("lastClk"); if(!tb || !ck) return;
-  const place = () => { const r = tb.getBoundingClientRect(); ck.style.top = Math.max(8, Math.round(r.bottom) + 8) + "px"; };
-  place(); addEventListener("scroll", place, { passive: true }); addEventListener("resize", place); try{ new ResizeObserver(place).observe(tb); }catch(e){}
-})();
+/* the last-song clock now lives inside the pinned top bars, so it never covers the page */
 </script>
 </body>
 </html>
