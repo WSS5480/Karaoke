@@ -321,6 +321,7 @@ if (DB_OK) {
     async addCustomer(p) { return (await Q(`INSERT INTO customers (phone) VALUES ($1) ON CONFLICT (phone) DO UPDATE SET last_seen=now() RETURNING *`, [p])).rows[0]; },
     async setCustomerName(id, n) { await Q(`UPDATE customers SET name=$2, last_seen=now() WHERE id=$1`, [id, n]); },
     async moveDevice(from, to) { await Q(`UPDATE signups SET device=$2 WHERE device=$1 AND tenant=$3`, [from, to, T()]); },
+    async auditRows(sql, args) { return (await Q(sql, args)).rows; },   // read-only audits (SELECT only)
     async mineAll(d, sort) { return (await Q(`SELECT * FROM signups WHERE tenant=$2 AND device=$1 AND done_at IS NOT NULL AND status IN ('done','archived') ORDER BY ${sort === "top" ? "likes DESC, done_at DESC" : "done_at DESC"} LIMIT 200`, [d, T()])).rows; },
     async sungSince(t) { return (await Q(`SELECT name, song, artist, device, likes, public, posted_to, done_at FROM signups WHERE tenant=$2 AND done_at IS NOT NULL AND status IN ('done','archived') AND done_at >= $1 ORDER BY done_at`, [new Date(t), T()])).rows; },
     async lastSung(d) { return (await Q(`SELECT * FROM signups WHERE tenant=$2 AND device=$1 AND status IN ('done','archived') AND done_at > now() - interval '12 hours' ORDER BY done_at DESC LIMIT 1`, [d, T()])).rows[0]; },
@@ -2754,6 +2755,21 @@ db.init().then(async () => {
   if (!SESSION_SECRET) { SESSION_SECRET = await db.getSetting("session_secret"); if (!SESSION_SECRET) { SESSION_SECRET = crypto.randomBytes(32).toString("hex"); await db.setSetting("session_secret", SESSION_SECRET); } }
   // one time (Steve 2026-11-20): paid "Lock your spot" move-ups were stopped but came back on when tips were turned back on; switch them off again
   if (!(await db.getSetting("fix:bump_off_20261120"))) { await db.setSetting("bump", "off"); await db.setSetting("fix:bump_off_20261120", "1"); console.log("Paid move-ups switched off (one-time fix)"); }
+  // one-time READ-ONLY audit (Steve 2026-12-01: "I never sang Hey, Good Lookin'"): where did that song come from? Writes nothing, only logs.
+  if (db.auditRows) try {
+    const short = d => { d = String(d || ""); return d.startsWith("c") && /^c\d+$/.test(d) ? "account " + d : d.startsWith("kj-") ? "DJ-added " + d.slice(0, 9) : "phone " + d.slice(0, 8); };
+    const hits = await db.auditRows(`SELECT id, tenant, name, song, device, status, via, created_at, done_at FROM signups WHERE song ILIKE 'hey, good lookin%' OR song ILIKE 'hey good lookin%' ORDER BY id`, []);
+    for (const h of hits) {
+      console.log("AUDIT hit", JSON.stringify({ id: h.id, tenant: h.tenant, name: h.name, song: h.song, owner: short(h.device), status: h.status, via: h.via, created: h.created_at, done: h.done_at }));
+      const same = await db.auditRows(`SELECT id, name, song, device, via, created_at, done_at FROM signups WHERE tenant=$1 AND device=$2 ORDER BY created_at`, [h.tenant, h.device]);
+      console.log("AUDIT owner " + short(h.device) + " has " + same.length + " songs: " + same.map(r => "#" + r.id + " " + String(r.created_at).slice(4, 21) + " [" + r.name + "] " + r.song + " via=" + (r.via || "-")).join(" | ").slice(0, 3500));
+      const night = await db.auditRows(`SELECT id, name, song, device, via, created_at FROM signups WHERE tenant=$1 AND created_at BETWEEN $2::timestamptz - interval '40 minutes' AND $2::timestamptz + interval '10 minutes' ORDER BY created_at`, [h.tenant, h.created_at]);
+      console.log("AUDIT around sign-up: " + night.map(r => "#" + r.id + " " + String(r.created_at).slice(16, 21) + " [" + r.name + "] " + r.song + " " + short(r.device) + " via=" + (r.via || "-")).join(" | ").slice(0, 3500));
+      if (/^c\d+$/.test(h.device)) { const c = await db.customer(Number(h.device.slice(1))); console.log("AUDIT account", JSON.stringify({ id: c && c.id, name: c && c.name, phoneLast4: c && String(c.phone || "").slice(-4), created: c && c.created_at })); }
+    }
+    const fix = (await nameFixLog()).filter(x => (x.rows || []).some(r => hits.some(h => h.id === r.id)));
+    console.log("AUDIT name-fix log entries touching it: " + JSON.stringify(fix.map(x => ({ at: x.at, by: x.by, kind: x.kind, text: x.text }))).slice(0, 2000));
+  } catch (e) { console.log("AUDIT failed", e.message); }
   await setupTwilio();
   console.log(TW_READY ? "Twilio ready. Phone sign-in switch: " + ((await db.getSetting("phone_signin")) || process.env.PHONE_SIGNIN || "on") : "Phone sign-in: off (set TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN)");
 }).then(() => app.listen(PORT, () => console.log(`Dive sign-up running on port ${PORT}`)));
