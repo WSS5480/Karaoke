@@ -21,7 +21,7 @@ li{border:1px solid var(--line);border-radius:14px;background:#0d1410;padding:12
 li .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 li .top b{font-size:18px;overflow-wrap:anywhere}
 .tag{font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;background:#143a20;color:#7fe0a4}
-.tag.mgr{background:#0f2e3d;color:var(--blue)}.tag.off{background:#3a1414;color:var(--red)}.tag.new{background:#3a2a10;color:var(--amber)}
+.tag.mgr{background:#0f2e3d;color:var(--blue)}.tag.band{background:#2a1838;color:#c77dff}.tag.off{background:#3a1414;color:var(--red)}.tag.new{background:#3a2a10;color:var(--amber)}
 .acts{display:flex;flex-wrap:wrap;gap:6px}
 button,select,input{font:inherit}
 button{min-height:42px;padding:8px 14px;border-radius:999px;border:1px solid #2f4a38;background:transparent;color:var(--ink);font-weight:700;cursor:pointer}
@@ -48,13 +48,13 @@ input.pin{letter-spacing:.2em;text-align:center;font-size:20px}
 
   <section id="teamCard" aria-labelledby="teamH">
     <h2 id="teamH">Managers &amp; DJs</h2>
-    <p class="sub">A store manager runs karaoke and the website menu, and sees no money. A DJ runs the line only.</p>
+    <p class="sub">A store manager runs karaoke and the website menu, and sees no money. A DJ runs the line only. A Band login opens only the band page (/band): the band line and the band's song list.</p>
     <ul id="team"></ul>
     <form id="addForm" class="edit" novalidate>
       <b>Add a login</b>
       <div class="grid">
         <input id="addName" maxlength="30" placeholder="Name" aria-label="Name" autocomplete="off">
-        <select id="addRole" aria-label="Login type"><option value="manager">Store manager</option><option value="dj">DJ</option></select>
+        <select id="addRole" aria-label="Login type"><option value="manager">Store manager</option><option value="dj">DJ</option><option value="band">Band (runs the band line)</option></select>
       </div>
       <input id="addPin" class="pin" inputmode="numeric" maxlength="8" placeholder="Starting PIN (4–8 digits)" aria-label="Starting PIN" autocomplete="off">
       <p class="sub">Give them this PIN. They make their own the first time they sign in.</p>
@@ -99,10 +99,10 @@ input.pin{letter-spacing:.2em;text-align:center;font-size:20px}
     list.forEach(h => {
       const li = document.createElement("li"), top = document.createElement("div"); top.className = "top";
       const b = document.createElement("b"); b.textContent = h.name;
-      const t = document.createElement("span"); t.className = "tag" + (h.role === "manager" ? " mgr" : ""); t.textContent = h.role === "manager" ? "Store manager" : "DJ";
+      const t = document.createElement("span"); t.className = "tag" + (h.role === "manager" ? " mgr" : h.role === "band" ? " band" : ""); t.textContent = h.role === "manager" ? "Store manager" : h.role === "band" ? "Band" : "DJ";
       top.append(b, t);
       if (h.off) { const o = document.createElement("span"); o.className = "tag off"; o.textContent = "Turned off"; top.appendChild(o); }
-      if (!h.own) { const n = document.createElement("span"); n.className = "tag new"; n.textContent = "On starting PIN"; top.appendChild(n); }
+      if (!h.own && h.role !== "band") { const n = document.createElement("span"); n.className = "tag new"; n.textContent = "On starting PIN"; top.appendChild(n); }
       const acts = document.createElement("div"); acts.className = "acts";
       const msg = document.createElement("p"); msg.className = "err"; msg.setAttribute("role", "alert");
       const edit = document.createElement("form"); edit.className = "edit"; edit.hidden = true; edit.noValidate = true;
@@ -115,7 +115,7 @@ input.pin{letter-spacing:.2em;text-align:center;font-size:20px}
         catch(er){ msg.textContent = er.message; } });
       acts.append(
         btn("Change PIN", "", () => { edit.hidden = !edit.hidden; msg.textContent = ""; if (!edit.hidden) np.focus(); }),
-        btn(h.role === "manager" ? "Make DJ" : "Make manager", "", async () => { try { await api("/api/kj/hosts/role", { name: h.name, role: h.role === "manager" ? "dj" : "manager" }); load(); } catch(er){ msg.textContent = er.message; } }),
+        h.role === "band" ? btn("Band page ↗", "", () => window.open("/band", "_blank")) : btn(h.role === "manager" ? "Make DJ" : "Make manager", "", async () => { try { await api("/api/kj/hosts/role", { name: h.name, role: h.role === "manager" ? "dj" : "manager" }); load(); } catch(er){ msg.textContent = er.message; } }),
         btn(h.off ? "Turn on" : "Turn off", "", async () => { try { await api("/api/kj/hosts/access", { name: h.name, on: !!h.off }); load(); } catch(er){ msg.textContent = er.message; } })
       );
       const rm = btn("Remove", "danger", async () => {

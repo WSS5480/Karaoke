@@ -22,6 +22,7 @@ Start here if you are a new AI session picking this up. Update this file in the 
 - Local test: `PORT=4012 node server.js` (in-memory; `KJ_PIN=1111 GEOFENCE=off` for scripted tests), Playwright via `NODE_PATH=$(npm root -g)`. Kill with `fuser -k 4012/tcp`.
 
 ## Change log (newest first)
+- 2026-12-01 Band karaoke (second line, purple): Band login type (Team & PINs → Band) opens only /band (band.html): turn on "Band karaoke tonight" (setting bandnight:<date> {on,name,start,end}), run the band line (Next / Sing now / Move to end / Remove; pushes "You're up/next with the band"), keep the band's song list (setting bandsongs; scan a photo via Claude = needs ANTHROPIC_API_KEY, or type/paste; Save replaces, kept across nights). Band line lives in setting bandq:<date> (NOT the signups table, so the DJ line logic is untouched). Singer app: purple "Sing with <band>" card (pick from the band's list only), its own ticket/Change/Cancel; DJ form/My song get a green "WITH THE DJ" tag on band nights. One song per line per phone; /api/queue returns `band` (top 3 + own). Band PINs get 403 on the KJ page. Shared geofence check atBarProblem(). Not yet: band songs in history/analytics, TV/website band line.
 - 2026-12-01 One-time read-only boot audit ("AUDIT" lines in Render logs) for Steve's report that "Hey, Good Lookin'" is in his history but he never sang it. db.auditRows = SELECT-only helper. Remove once answered.
 - 2026-11-21 Auto-update (update.js) can't chain reloads: pages inside the Owner/Manager app frames never reload themselves (they tell the outer app via top.__diveSawBuild), typing inside a frame counts as typing, and a phone reloads automatically at most once per 5 minutes (localStorage `dive_autoreload_at`). Steve saw the Owner app and website reload ~3 times on open after a deploy.
 - 2026-11-21 Website (/site) smoother on open: Google fonts use display=optional (no heading font swap jump mid-open), no backdrop blur on the sticky nav and phone bottom bar (solid colors), floating logo starts moving after 1.5s on its own layer, anything already on screen at open shows without fade, Up next keeps room for 3 rows while loading and shows 3 (matches the singer app).
@@ -51,6 +52,7 @@ Start here if you are a new AI session picking this up. Update this file in the 
 - 2026-11-08 Public website at /site wired to live karaoke data; "Menu, hours & more" button on singer app.
 
 ## Decisions
+- 2026-12-01 Band karaoke runs from a Band login (the band leader's phone); the band's song list is scanned or typed, saved, and can be changed or rescanned any night. Singers can be in both lines (one song each). Reason: Steve.
 - 2026-11-20 Singers can't pay to move up / lock their spot (paid move-ups off). Turning tips on must never turn move-ups on. Reason: Steve said "we stopped that".
 - 2026-11-19 No floating time banner on the singer app. Reason: Steve asked.
 - 2026-11-18 Only managers and above set the ads banner; DJs can't. Reason: Steve asked.

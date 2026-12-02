@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Band · The Dive</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a0c0a">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{--wall:#0a0c0a;--panel:#131713;--panel2:#1b211b;--line:#2b352b;--ink:#eef3ee;--ink2:#9fae9f;--band:#c77dff;--bandbg:#2a1838;--green:#39b54a;--red:#ff6b6b}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;background:var(--wall);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:640px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 14px 60px;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font-size:26px}h2{margin:0;font-size:18px}
+.sub{color:var(--ink2);font-size:14px;margin:0}
+section{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+section.band{border-color:var(--band)}
+button,input,textarea{font:inherit}
+button{min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid #3a2a4a;background:transparent;color:var(--ink);font-weight:700;cursor:pointer}
+button.go{background:var(--band);border-color:var(--band);color:#1a0626;font-weight:800}
+button.big{min-height:56px;font-size:19px}
+button.danger{color:var(--red);border-color:#5a2a2a}
+input,textarea{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0d110d;color:var(--ink);font-size:16px}
+textarea{min-height:220px;font-size:15px;line-height:1.45}
+input.pin{font-size:24px;letter-spacing:.3em;text-align:center}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1 1 140px}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:800}
+.tog{width:56px;height:32px;border-radius:999px;background:#333;position:relative;border:0;min-height:0;padding:0;flex:0 0 56px}
+.tog:after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
+.tog.on{background:var(--band)}.tog.on:after{left:28px}
+ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+li{border:1px solid var(--line);border-radius:14px;background:#0d110d;padding:12px;display:flex;flex-direction:column;gap:8px}
+li.up{border-color:var(--band);background:var(--bandbg)}
+li .t{display:flex;gap:10px;align-items:baseline}li .t i{font-style:normal;font-weight:800;color:var(--band);min-width:24px}
+li .t b{font-size:18px;overflow-wrap:anywhere}
+li .s{color:var(--ink2);overflow-wrap:anywhere}
+.acts{display:flex;gap:6px;flex-wrap:wrap}.acts button{min-height:38px;font-size:14px}
+.err{color:var(--red);font-weight:600;margin:0}.ok{color:#7fe0a4;font-weight:700;margin:0}
+.songs{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.songs div{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-bottom:1px dashed var(--line)}.songs div span{color:var(--ink2);font-size:14px;text-align:right}
+.gate{max-width:420px;margin:40px auto;text-align:center;display:flex;flex-direction:column;gap:12px}
+.gate img{width:110px;height:110px;object-fit:contain;margin:0 auto}
+</style>
+</head>
+<body>
+<main>
+  <form class="gate" id="gate" novalidate>
+    <img src="/logo.png" alt="The Dive">
+    <h1>🎸 Band karaoke</h1>
+    <p class="sub">For the band: run your sign-up line and your song list.</p>
+    <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Band PIN" aria-label="Band PIN">
+    <button class="go big" type="submit">Open</button>
+    <p class="err" id="gateErr" role="alert"></p>
+  </form>
+
+  <div id="app" hidden>
+    <div class="row" style="justify-content:space-between"><div><h1>🎸 <span id="bandTitle">Band karaoke</span></h1><p class="sub" id="meLine"></p></div><button id="out" style="flex:0 0 auto">Sign out</button></div>
+
+    <section class="band" aria-labelledby="nightH">
+      <div class="sw"><h2 id="nightH">Band karaoke tonight</h2><button class="tog" id="tog" type="button" aria-label="Band karaoke tonight"></button></div>
+      <p class="sub" id="nightHelp">When this is on, singers see a "Sing with the band" choice in the app.</p>
+      <input id="bandName" maxlength="40" placeholder="Band name (shows to singers)" aria-label="Band name">
+      <div class="row"><input id="start" maxlength="12" placeholder="Start (10 PM)" aria-label="Start time"><input id="end" maxlength="12" placeholder="End (12 AM)" aria-label="End time"></div>
+      <button id="saveNight" type="button">Save name and times</button>
+      <p class="sub" id="djLine"></p>
+      <p class="err" id="nightErr" role="alert"></p>
+    </section>
+
+    <section aria-labelledby="lineH">
+      <div class="row" style="justify-content:space-between"><h2 id="lineH">Band line</h2><span class="sub" id="lineCount" style="flex:0 0 auto"></span></div>
+      <button class="go big" id="next" type="button">▶ Next singer</button>
+      <ol id="line"></ol>
+      <p class="sub" id="lineEmpty">Nobody in the band line yet.</p>
+      <p class="err" id="lineErr" role="alert"></p>
+    </section>
+
+    <section aria-labelledby="songsH">
+      <div class="row" style="justify-content:space-between"><h2 id="songsH">Our song list</h2><span class="sub" id="songCount" style="flex:0 0 auto"></span></div>
+      <p class="sub">Singers can only pick songs on this list. It stays saved; change it or scan a new one any night.</p>
+      <div class="songs" id="songs"></div>
+      <div class="row">
+        <label class="go" style="display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:999px;background:var(--band);color:#1a0626;font-weight:800;cursor:pointer">📷 Scan our list<input id="photo" type="file" accept="image/*" hidden></label>
+        <button id="editBtn" type="button">✏️ Type / edit list</button>
+      </div>
+      <div id="editor" hidden>
+        <p class="sub" id="edHelp">One song per line: <b>Song - Artist</b>. Check it, then Save.</p>
+        <textarea id="ed" aria-label="Song list"></textarea>
+        <div class="row" style="margin-top:8px"><button class="go" id="saveList" type="button">Save list</button><button id="cancelEd" type="button">Cancel</button></div>
+      </div>
+      <p class="err" id="songErr" role="alert"></p>
+    </section>
+  </div>
+</main>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const sg = k => { try { return sessionStorage.getItem(k) || ""; } catch (e) { return ""; } };
+  const ss = (k, v) => { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) {} };
+  let PIN = sg("band_pin"), S = null, timer = null;
+  async function api(path, body){
+    const r = await fetch(path, { method: body ? "POST" : "GET", cache: "no-store", headers: Object.assign({ "x-kj-pin": PIN }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(j.error || "Something went wrong. Try again."); e.status = r.status; throw e; } return j;
+  }
+  const esc = s => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function paint(){
+    const n = S.night; $("bandTitle").textContent = n.name || "Band karaoke"; $("meLine").textContent = "Signed in as " + S.me.name;
+    $("tog").classList.toggle("on", n.on); $("tog").setAttribute("aria-pressed", n.on);
+    if (document.activeElement !== $("bandName")) $("bandName").value = n.name; if (document.activeElement !== $("start")) $("start").value = n.start; if (document.activeElement !== $("end")) $("end").value = n.end;
+    $("djLine").textContent = S.djPaused ? "⏸ The DJ is paused for the band." : "The DJ line is running. The KJ pauses it for your set.";
+    const L = S.line, ol = $("line"); ol.innerHTML = ""; let w = 0;
+    $("lineEmpty").hidden = L.length > 0; $("lineCount").textContent = L.filter(r => r.status === "queued").length + " waiting · " + S.sung + " sung";
+    L.forEach(r => {
+      const li = document.createElement("li"); if (r.status === "up") li.className = "up";
+      li.innerHTML = '<div class="t"><i>' + (r.status === "up" ? "▶" : ++w) + '</i><b>' + esc(r.name) + '</b></div><div class="s">' + esc(r.song) + (r.artist ? " · " + esc(r.artist) : "") + (r.status === "up" ? " · on stage" : "") + "</div>";
+      const a = document.createElement("div"); a.className = "acts";
+      const b = (txt, cls, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = txt; if (cls) x.className = cls; x.addEventListener("click", fn); a.appendChild(x); return x; };
+      if (r.status !== "up") { b("🎤 Sing now", "", () => act(r.id, "now")); b("Move to end", "", () => act(r.id, "last")); }
+      const rm = b("Remove", "danger", () => { if (rm.dataset.armed !== "1") { rm.dataset.armed = "1"; rm.textContent = "Tap to confirm"; setTimeout(() => { rm.dataset.armed = ""; rm.textContent = "Remove"; }, 4000); return; } act(r.id, "remove"); });
+      li.appendChild(a); ol.appendChild(li);
+    });
+    $("next").textContent = L.some(r => r.status === "up") ? (L.some(r => r.status === "queued") ? "▶ Done · next singer" : "✓ Done singing") : "▶ Start: first singer";
+    $("next").disabled = !L.length;
+    const list = S.songs.list; $("songCount").textContent = list.length + " songs";
+    $("songs").innerHTML = list.length ? list.map(x => "<div><b>" + esc(x.song) + "</b><span>" + esc(x.artist) + "</span></div>").join("") : '<div><span style="text-align:left">No songs yet. Scan your list or type it in.</span></div>';
+  }
+  async function load(){
+    try { S = await api("/api/band/state"); paint(); }
+    catch (e) { if (e.status === 401 || e.status === 403) { ss("band_pin"); PIN = ""; $("app").hidden = true; $("gate").hidden = false; $("gateErr").textContent = e.message; clearInterval(timer); } }
+  }
+  async function act(id, a){ $("lineErr").textContent = ""; try { await api("/api/band/" + id + "/" + a, {}); load(); } catch (e) { $("lineErr").textContent = e.message; } }
+  $("next").addEventListener("click", async () => { $("lineErr").textContent = ""; $("next").disabled = true; try { await api("/api/band/next", {}); } catch (e) { $("lineErr").textContent = e.message; } load(); });
+  $("tog").addEventListener("click", async () => { $("nightErr").textContent = ""; try { await api("/api/band/night", { on: !S.night.on }); load(); } catch (e) { $("nightErr").textContent = e.message; } });
+  $("saveNight").addEventListener("click", async () => { $("nightErr").className = "err"; $("nightErr").textContent = ""; try { await api("/api/band/night", { name: $("bandName").value, start: $("start").value, end: $("end").value }); $("nightErr").className = "ok"; $("nightErr").textContent = "Saved."; setTimeout(() => $("nightErr").textContent = "", 2000); load(); } catch (e) { $("nightErr").textContent = e.message; } });
+  // song list: scan a photo or type it; nothing changes for singers until Save
+  const toText = L => L.map(x => x.song + (x.artist ? " - " + x.artist : "")).join("\n");
+  const fromText = t => t.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => { const m = l.split(/\s+[-–—]\s+|\s+by\s+/i); return { song: m[0].replace(/^\d+[.)]\s*/, ""), artist: m.slice(1).join(" - ") }; });
+  function openEd(text, help){ $("editor").hidden = false; $("ed").value = text; $("edHelp").innerHTML = help || "One song per line: <b>Song - Artist</b>. Check it, then Save."; $("ed").focus(); }
+  $("editBtn").addEventListener("click", () => openEd(toText(S.songs.list)));
+  $("cancelEd").addEventListener("click", () => { $("editor").hidden = true; $("songErr").textContent = ""; });
+  $("saveList").addEventListener("click", async () => { $("songErr").className = "err"; $("songErr").textContent = ""; try { const j = await api("/api/band/songs", { list: fromText($("ed").value) }); $("editor").hidden = true; $("songErr").className = "ok"; $("songErr").textContent = "Saved " + j.count + " songs. Singers see this list now."; load(); } catch (e) { $("songErr").textContent = e.message; } });
+  $("photo").addEventListener("change", async () => {
+    const f = $("photo").files[0]; $("photo").value = ""; if (!f) return; $("songErr").className = "sub"; $("songErr").textContent = "📷 Reading your list…";
+    try {
+      const data = await new Promise((ok, bad) => { const img = new Image(), u = URL.createObjectURL(f); img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL("image/jpeg", 0.85)); }; img.onerror = bad; img.src = u; });
+      const j = await api("/api/band/songs/read", { data }); $("songErr").textContent = "";
+      openEd(toText(j.songs), "Found <b>" + j.songs.length + "</b> songs. Fix anything it misread, then <b>Save list</b>. (Saving replaces your old list.)");
+    } catch (e) { $("songErr").className = "err"; $("songErr").textContent = e.message; }
+  });
+  $("out").addEventListener("click", () => { ss("band_pin"); location.reload(); });
+  function start(){ $("gate").hidden = true; $("app").hidden = false; load(); clearInterval(timer); timer = setInterval(() => { if (!document.hidden && $("editor").hidden) load(); }, 4000); }
+  $("gate").addEventListener("submit", async e => {
+    e.preventDefault(); $("gateErr").textContent = ""; PIN = $("pin").value.replace(/\D/g, ""); if (!PIN) return;
+    try { S = await api("/api/band/state"); ss("band_pin", PIN); start(); } catch (er) { $("gateErr").textContent = er.message; PIN = ""; }
+  });
+  if (PIN) start();
+})();
+</script>
+</body>
+</html>

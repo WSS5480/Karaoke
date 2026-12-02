@@ -698,7 +698,7 @@ app.get("/api/queue", wrap(async (req, res) => {
   const last = mine ? null : await lastSungWith(d);
   const geofence = geofenceActive(await db.getSetting("geofence")), ps = await pauseState();
   res.json({ venue: TEN().venue || "", closeHour: Number(TEN().closeHour ?? 2), shouts: liveShouts(await getShouts()), lyrics: (await db.getSetting("lyrics")) !== "off", multi: (await db.getSetting("multi")) === "on", open, geofence, band: await bandPauseOn(), dj: await djPublic(), paused: ps.paused, pausedUntil: ps.until, queue: await (async () => { const paid = await paidIds(), mask = req.query.g === "1" && (await db.getSetting("mask_line")) !== "off"; let wn = 0;   // singer app: only the singer up and #1-3; everyone after is hidden, their own song too (their spot shows in their My song card); managers turn it off on the KJ page
-      return (await withPhotos(list.map(publicRow), list)).map(r => { if (r.status === "queued" && ++wn > LOCK_TOP && mask) return { id: r.id, status: "queued", masked: true }; return paid.has(r.id) ? { ...r, paid: true } : r; }); })(), mine: mine ? await mineView(mine) : null, myDuet: own && duetRow ? await mineView(duetRow) : null,
+      return (await withPhotos(list.map(publicRow), list)).map(r => { if (r.status === "queued" && ++wn > LOCK_TOP && mask) return { id: r.id, status: "queued", masked: true }; return paid.has(r.id) ? { ...r, paid: true } : r; }); })(), mine: mine ? await mineView(mine) : null, myDuet: own && duetRow ? await mineView(duetRow) : null, band: await (async () => { try { const dv = device(req, res), ids = new Set([d, dv]); const pr = await getProfile(dv); if (pr && pr.customer) ids.add("c" + pr.customer); return await bandPublic(ids); } catch (e) { return { on: false }; } })(),
     last: last ? { ...publicRow(last), public: !!last.public } : null, sung: await sungTonightFor(owner(req, res)), bump: await bumpInfo(list, own || null) });
 }));
 
@@ -760,6 +760,15 @@ app.post("/api/signup", wrap(async (req, res) => {
   const release = await signupLock(T() || "dive");
   try { await signupInner(req, res); } finally { release(); }
 }));
+// shared by the DJ line and the band line: the phone must be at the bar to sign up
+function atBarProblem(req) {
+  if (!geofenceActive()) return null;
+  const lat = Number(req.body.lat), lng = Number(req.body.lng), acc = Math.min(Math.max(Number(req.body.acc) || 0, 0), 200);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return { error: "location", message: "Turn on location so we can see you're at " + TEN().short + ". You must be here to sign up." };
+  const away = metersAway(lat, lng);
+  if (away - acc > (Number(TEN().radius) || 150)) return { error: "far", miles: Math.round(away / 1609.34 * 10) / 10, acc: Math.round(Number(req.body.acc) || 0), message: "You need to be at " + TEN().short + " to sign up." };
+  return null;
+}
 async function signupInner(req, res) {
   const dev = device(req, res), uid = currentUser(req), d = uid ? "c" + uid : dev;
   if ((await db.getSetting("open")) === "no") return res.status(403).json({ error: "Sign-ups are closed for tonight." });
@@ -767,12 +776,7 @@ async function signupInner(req, res) {
   if ((await authOn()) && !currentUser(req)) return res.status(401).json({ error: "signin", message: "Sign in with your phone number first." });
   if (rateLimited(req.ip, dev)) return res.status(429).json({ error: "Too many tries. Wait a minute and try again." });
   if (!(await termsOk(dev))) return res.status(428).json({ error: "terms", message: "Please read and agree to the Terms to sign up." });
-  if (geofenceActive()) {   // always: even the QR code needs the phone to be at the bar
-    const lat = Number(req.body.lat), lng = Number(req.body.lng), acc = Math.min(Math.max(Number(req.body.acc) || 0, 0), 200);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return res.status(403).json({ error: "location", message: "Turn on location so we can see you're at " + TEN().short + ". You must be here to sign up." });
-    const away = metersAway(lat, lng);
-    if (away - acc > (Number(TEN().radius) || 150)) return res.status(403).json({ error: "far", miles: Math.round(away / 1609.34 * 10) / 10, acc: Math.round(Number(req.body.acc) || 0), message: "You need to be at " + TEN().short + " to sign up." });
-  }
+  { const far = atBarProblem(req); if (far) return res.status(403).json(far); }
   const profile = await getProfile(dev), cust = uid ? await db.customer(uid) : null;
   const name = (cust && cust.name) || (profile && profile.name) || clean(req.body.name, 30), song = clean(req.body.song, 80), artist = clean(req.body.artist, 60);
   if (!name) return res.status(400).json({ error: "Enter your name or stage name." });
@@ -1060,6 +1064,8 @@ async function whoIs(pin, name) {
   if (!h || h.role === "staff" || h.off) return null;   // old staff logins are retired
   // Store managers run karaoke and the website menu, never money, analytics or logins
   if (h.role === "manager") return { name: h.name, admin: false, own: h.own === true, agreed: h.agreed === HOST_TERMS_V, role: "manager", manager: true };
+  // Band logins only run the band line (band page /band); they never get into the KJ page
+  if (h.role === "band") return { name: h.name, admin: false, own: true, agreed: true, role: "band", band: true, manager: false };
   return { name: h.name, admin: false, own: h.own === true, agreed: h.agreed === HOST_TERMS_V, role: "dj", manager: false };
 }
 const pinTries = new Map();
@@ -1077,6 +1083,7 @@ async function kjAuth(req, res, next) {
     const who = await whoIs(String(req.headers["x-kj-pin"] || ""), nm);
     if (who && who.pick) return res.status(409).json({ error: "Tap your name.", pickName: true, names: who.pick });
     if (!who) { l.push(t); pinTries.set(req.ip, l); return res.status(401).json({ error: "Wrong PIN." }); }
+    if (who.role === "band") return res.status(403).json({ error: "Band logins use the band page: " + (BASE() || "") + "/band" });
     if (who.role === "dj") { const bad = await djGate(req, who); if (bad) return res.status(bad.status).json(bad.body); }
     // DJ and staff logins start with a PIN the owner made; they must set their own before doing anything else
     // ...and agree to the Host, DJ & Staff Terms
@@ -1311,6 +1318,131 @@ app.post("/api/kj/announce", wrap(async (req, res) => {
   const all = await getShouts(); all.push({ id: crypto.randomBytes(4).toString("hex"), at: Date.now(), who: req.kj.admin ? "DJ" : req.kj.name, text, dj: true, until: Date.now() + min * 60000 }); await saveShouts(all);
   res.json({ ok: true, shouts: liveShouts(all, true) });
 }));
+/* ---------- band karaoke: a second line, run by the band from /band (Steve 2026-12-01) ----------
+   Band night: setting bandnight:<date> {on,name,start,end}. Band's song list: setting bandsongs {list:[{song,artist}], at, by} (kept, rescanned any night).
+   Band line: setting bandq:<date> [{id,name,song,artist,device,status:queued|up|done,at,done_at}]. Kept apart from the DJ line on purpose. */
+const BAND_SHOW = 3;   // singers see the singer up + the next 3, like the DJ line
+async function bandNight() { try { const v = JSON.parse((await db.getSetting("bandnight:" + barDay().date)) || "{}"); return { on: !!v.on, name: v.name || "", start: v.start || "", end: v.end || "" }; } catch (e) { return { on: false, name: "", start: "", end: "" }; } }
+async function bandSongs() { try { const v = JSON.parse((await db.getSetting("bandsongs")) || "{}"); return { list: Array.isArray(v.list) ? v.list : [], at: v.at || "", by: v.by || "" }; } catch (e) { return { list: [], at: "", by: "" }; } }
+async function bandQ() { try { const v = JSON.parse((await db.getSetting("bandq:" + barDay().date)) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+const bandLocks = new Map();
+async function bandEdit(fn) {   // one change at a time to the band line
+  const k = T() || "dive", prev = bandLocks.get(k) || Promise.resolve(); let done; const p = new Promise(r => { done = r; }); bandLocks.set(k, prev.then(() => p));
+  await prev; try { const q = await bandQ(); const out = await fn(q); await db.setSetting("bandq:" + barDay().date, JSON.stringify(q.slice(-300))); return out; } finally { done(); }
+}
+const bandOwnerIds = async (req, res) => { const dev = device(req, res), uid = currentUser(req), d = uid ? "c" + uid : dev, ids = new Set([d, dev]); const pr = await getProfile(dev); if (pr && pr.customer) ids.add("c" + pr.customer); return { d, dev, uid, ids, profile: pr }; };
+const bandKey = (s, a) => (String(s || "") + "|" + String(a || "")).toLowerCase().replace(/[^a-z0-9|]+/g, "");
+// what a singer's phone sees: the night, the band's songs, the line (top 3 only) and their own band song
+async function bandPublic(ids) {
+  const night = await bandNight(); if (!night.on) return { on: false };
+  const q = (await bandQ()).filter(r => r.status !== "done"), songs = (await bandSongs()).list;
+  let wn = 0; const line = q.map(r => { const x = { id: r.id, status: r.status }; if (r.status === "queued") ++wn; if (r.status === "up" || wn <= BAND_SHOW) { x.name = r.name; x.song = r.song; x.artist = r.artist; } else x.masked = true; return x; });
+  const mine = q.find(r => ids.has(r.device));
+  const spot = mine ? q.filter(r => r.status === "queued").findIndex(r => r.id === mine.id) + 1 : 0;
+  return { ...night, songs, line, waiting: q.filter(r => r.status === "queued").length, up: !!q.find(r => r.status === "up"), mine: mine ? { id: mine.id, name: mine.name, song: mine.song, artist: mine.artist, status: mine.status, spot } : null };
+}
+app.post("/api/band/signup", wrap(async (req, res) => {
+  const night = await bandNight(); if (!night.on) return res.status(403).json({ error: "No band karaoke tonight." });
+  if ((await db.getSetting("open")) === "no") return res.status(403).json({ error: "Sign-ups are closed for tonight." });
+  const { d, dev, uid, ids, profile } = await bandOwnerIds(req, res);
+  if ((await authOn()) && !uid) return res.status(401).json({ error: "signin", message: "Sign in with your phone number first." });
+  if (rateLimited(req.ip, dev)) return res.status(429).json({ error: "Too many tries. Wait a minute and try again." });
+  if (!(await termsOk(dev))) return res.status(428).json({ error: "terms", message: "Please read and agree to the Terms to sign up." });
+  { const far = atBarProblem(req); if (far) return res.status(403).json(far); }
+  const cust = uid ? await db.customer(uid) : null, name = (cust && cust.name) || (profile && profile.name) || clean(req.body.name, 30);
+  if (!name) return res.status(400).json({ error: "Enter your name or stage name." });
+  if (!profile) await setProfile(dev, { name, customer: uid || null });
+  const pick = (await bandSongs()).list.find(x => bandKey(x.song, x.artist) === bandKey(req.body.song, req.body.artist)) || (await bandSongs()).list.find(x => String(x.song).toLowerCase() === String(req.body.song || "").toLowerCase());
+  if (!pick) return res.status(400).json({ error: "Pick a song from the band's list." });
+  const out = await bandEdit(q => {
+    if (q.some(r => r.status !== "done" && ids.has(r.device))) return { err: "You're already in the band line. Change or cancel that song first." };
+    const id = Math.max(0, ...q.map(r => r.id || 0)) + 1;
+    q.push({ id, name, song: pick.song, artist: pick.artist || "", device: d, status: "queued", at: new Date().toISOString() }); return { id };
+  });
+  if (out.err) return res.status(409).json({ error: out.err });
+  res.json({ ok: true, id: out.id });
+}));
+app.post("/api/band/mysong", wrap(async (req, res) => {
+  const { ids } = await bandOwnerIds(req, res);
+  const pick = (await bandSongs()).list.find(x => bandKey(x.song, x.artist) === bandKey(req.body.song, req.body.artist)) || (await bandSongs()).list.find(x => String(x.song).toLowerCase() === String(req.body.song || "").toLowerCase());
+  if (!pick) return res.status(400).json({ error: "Pick a song from the band's list." });
+  const out = await bandEdit(q => { const r = q.find(x => x.status !== "done" && ids.has(x.device)); if (!r) return { err: "You're not in the band line.", code: 404 }; if (r.status === "up") return { err: "You're up! Ask the band.", code: 409 }; r.song = pick.song; r.artist = pick.artist || ""; return {}; });
+  if (out.err) return res.status(out.code).json({ error: out.err }); res.json({ ok: true });
+}));
+app.post("/api/band/cancel", wrap(async (req, res) => {
+  const { ids } = await bandOwnerIds(req, res);
+  const out = await bandEdit(q => { const i = q.findIndex(x => x.status === "queued" && ids.has(x.device)); if (i < 0) return { err: "You're not waiting in the band line." }; q.splice(i, 1); return {}; });
+  if (out.err) return res.status(404).json({ error: out.err }); res.json({ ok: true });
+}));
+// band page login: a Band login, or a manager, house PIN or the owner
+async function bandAuth(req, res, next) {
+  try {
+    const t = Date.now(), l = (pinTries.get(req.ip) || []).filter(x => t - x < 600000);
+    if (l.length >= 20) return res.status(429).json({ error: "Too many wrong PINs. Wait 10 minutes." });
+    let nm = ""; try { nm = decodeURIComponent(String(req.headers["x-kj-name"] || "")); } catch (e) {}
+    const who = await whoIs(String(req.headers["x-kj-pin"] || ""), nm);
+    if (who && who.pick) return res.status(409).json({ error: "Tap your name.", pickName: true, names: who.pick });
+    if (!who) { l.push(t); pinTries.set(req.ip, l); return res.status(401).json({ error: "Wrong PIN." }); }
+    if (!(who.band || who.admin || who.manager)) return res.status(403).json({ error: "This page is for the band. DJs use the KJ page." });
+    req.kj = who; next();
+  } catch (e) { console.error(e); res.status(500).json({ error: "Something went wrong. Try again." }); }
+}
+app.get("/api/band/state", bandAuth, wrap(async (req, res) => {
+  res.json({ me: { name: req.kj.name, role: req.kj.role }, night: await bandNight(), songs: await bandSongs(), line: (await bandQ()).filter(r => r.status !== "done").map(r => ({ id: r.id, name: r.name, song: r.song, artist: r.artist, status: r.status })), sung: (await bandQ()).filter(r => r.status === "done").length, djPaused: await bandPauseOn() });
+}));
+app.post("/api/band/night", bandAuth, wrap(async (req, res) => {
+  const b = req.body || {}, cur = await bandNight();
+  const v = { on: b.on === undefined ? cur.on : !!b.on, name: b.name === undefined ? cur.name : clean(b.name, 40), start: b.start === undefined ? cur.start : clean(b.start, 12), end: b.end === undefined ? cur.end : clean(b.end, 12) };
+  await db.setSetting("bandnight:" + barDay().date, JSON.stringify(v)); audit(req.kj.name, req.kj.role, "Band karaoke " + (v.on ? "on" : "off") + (v.name ? " (" + v.name + ")" : "")); res.json({ ok: true, night: v });
+}));
+const cleanBandList = L => { const seen = new Set(), out = []; for (const x of (Array.isArray(L) ? L : [])) { const song = cleanName(x && x.song, 80), artist = cleanName(x && x.artist, 60); if (!song) continue; const k = bandKey(song, artist); if (seen.has(k)) continue; seen.add(k); out.push({ song, artist }); if (out.length >= 400) break; } return out.sort((a, b) => a.song.localeCompare(b.song)); };
+app.post("/api/band/songs", bandAuth, wrap(async (req, res) => {
+  const list = cleanBandList(req.body.list);
+  await db.setSetting("bandsongs", JSON.stringify({ list, at: new Date().toISOString(), by: req.kj.name })); res.json({ ok: true, count: list.length });
+}));
+// read a photo of the band's song list with Claude (needs ANTHROPIC_API_KEY); returns the list to check, nothing is saved until they tap Save
+app.post("/api/band/songs/read", bandAuth, wrap(async (req, res) => {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return res.status(503).json({ error: "Reading photos isn't turned on yet (ANTHROPIC_API_KEY in Render). You can type or paste the list instead." });
+  const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+=*)$/.exec(String(req.body.data || ""));
+  if (!m) return res.status(400).json({ error: "That picture didn't work. Try another photo." });
+  const prompt = "This is a photo of a live band's song list (set list or repertoire). Read every song on it.\nReturn ONLY JSON, no other text: {\"songs\":[{\"song\":\"Title\",\"artist\":\"Artist or empty\"}]}\nCopy titles and artists exactly as written (fix obvious glare typos). If no artist is written, use the best-known original artist only if you are sure, else empty. Do not invent songs.";
+  let r;
+  try { r = await fetch(process.env.MENU_AI_URL || "https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: process.env.MENU_AI_MODEL || "claude-sonnet-5-5", max_tokens: 6000, messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/" + m[1], data: m[2] } }, { type: "text", text: prompt }] }] }) }); }
+  catch (e) { return res.status(502).json({ error: "Couldn't reach the reader. Try again." }); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { console.error("band read", r.status, JSON.stringify(j).slice(0, 300)); return res.status(502).json({ error: "The reader said no (" + r.status + "). Try again in a minute." }); }
+  const txt = ((j.content || []).find(c => c.type === "text") || {}).text || "", a = txt.indexOf("{"), b = txt.lastIndexOf("}");
+  let out; try { out = JSON.parse(txt.slice(a, b + 1)); } catch (e) { return res.status(502).json({ error: "Couldn't read that photo. Try a straighter, brighter shot." }); }
+  res.json({ ok: true, songs: cleanBandList(out.songs) });
+}));
+// run the band line: next singer, put someone up now, remove, move to the end
+app.post("/api/band/next", bandAuth, wrap(async (req, res) => {
+  const out = await bandEdit(q => {
+    const now = new Date().toISOString(); q.forEach(r => { if (r.status === "up") { r.status = "done"; r.done_at = now; } });
+    const nx = q.find(r => r.status === "queued"); if (nx) nx.status = "up";
+    return { up: nx || null, next: q.find(r => r.status === "queued") || null };
+  });
+  if (out.up) pushTo({ id: "band" + out.up.id, device: out.up.device }, "band-up", "🎸 You're up with the band!", "Head to the stage: “" + out.up.song + "”").catch(() => {});
+  if (out.next) pushTo({ id: "band" + out.next.id, device: out.next.device }, "band-next", "🎸 You're next with the band", "Get ready near the stage: “" + out.next.song + "”").catch(() => {});
+  res.json({ ok: true });
+}));
+app.post("/api/band/:id/:action", bandAuth, wrap(async (req, res) => {
+  const id = Number(req.params.id), act = req.params.action;
+  const out = await bandEdit(q => {
+    const i = q.findIndex(r => r.id === id && r.status !== "done"); if (i < 0) return { err: "That singer isn't in the band line." };
+    const r = q[i];
+    if (act === "remove") { q.splice(i, 1); return {}; }
+    if (act === "last") { if (r.status === "up") return { err: "They're up now." }; q.splice(i, 1); q.push(r); return {}; }
+    if (act === "now") { const now = new Date().toISOString(); q.forEach(x => { if (x.status === "up") { x.status = "done"; x.done_at = now; } }); r.status = "up"; q.splice(i, 1); const j = q.findIndex(x => x.status !== "done"); q.splice(j < 0 ? q.length : j, 0, r); return { up: r }; }
+    return { err: "Unknown action." };
+  });
+  if (out.err) return res.status(409).json({ error: out.err });
+  if (out.up) pushTo({ id: "band" + out.up.id, device: out.up.device }, "band-up", "🎸 You're up with the band!", "Head to the stage: “" + out.up.song + "”").catch(() => {});
+  res.json({ ok: true });
+}));
+app.get("/band", (req, res) => sendPage(req, res, "band.html"));
+
 app.post("/api/kj/bandpause", wrap(async (req, res) => {
   const on = !!(req.body || {}).on; await db.setSetting("bandpause:" + barDay().date, on ? "on" : "off");
   { const sp = await bandSpans(), last = sp[sp.length - 1];   // remember when each band break ran, so the time-to-sing estimate can leave it out
@@ -1540,13 +1672,13 @@ const ownerOnly = (req, res, next) => req.kj && req.kj.admin ? next() : res.stat
 const staffOnly = (req, res, next) => req.kj && req.kj.admin ? next() : res.status(403).json({ error: "Only the owner can do that." });
 const adminOrManager = (req, res, next) => req.kj && (req.kj.admin || req.kj.role === "manager") ? next() : res.status(403).json({ error: "Only the owner or a store manager can do that." });
 app.get("/api/kj/whoami", (req, res) => res.json({ name: req.kj.name, role: req.kj.admin ? "owner" : req.kj.role }));
-app.get("/api/kj/hosts", staffOnly, wrap(async (req, res) => { const out = []; for (const h of await getHosts()) out.push({ name: h.name, pin: "••••", role: h.role === "staff" ? "staff" : h.role === "manager" ? "manager" : "dj", manager: h.role === "manager", own: h.own === true, off: h.off === true, logo: !!(await db.getSetting("djlogo:" + h.name)) }); res.json({ hosts: out }); }));
+app.get("/api/kj/hosts", staffOnly, wrap(async (req, res) => { const out = []; for (const h of await getHosts()) out.push({ name: h.name, pin: "••••", role: h.role === "staff" ? "staff" : h.role === "manager" ? "manager" : h.role === "band" ? "band" : "dj", manager: h.role === "manager", own: h.own === true, off: h.off === true, logo: !!(await db.getSetting("djlogo:" + h.name)) }); res.json({ hosts: out }); }));
 // owner: turn a DJ's access off or back on (name and PIN stay saved); turning it off signs them out right away
 // owner: switch a login between DJ and Store manager (signs a DJ session out so the new type applies)
 app.post("/api/kj/hosts/role", ownerOnly, wrap(async (req, res) => {
   const hosts = await getHosts(), h = hosts.find(x => x.name === String(req.body.name || ""));
   if (!h) return res.status(404).json({ error: "Login not found." });
-  h.role = req.body.role === "manager" ? "manager" : "dj"; await db.setSetting("hosts", JSON.stringify(hosts));
+  h.role = req.body.role === "manager" ? "manager" : req.body.role === "band" ? "band" : "dj"; await db.setSetting("hosts", JSON.stringify(hosts));
   await endDj(h.name, "The owner changed your login type. Sign in again."); audit("App owner", "owner", "Made " + h.name + " a " + (h.role === "manager" ? "store manager" : "DJ"));
   res.json({ ok: true });
 }));
@@ -1633,7 +1765,7 @@ app.post("/api/kj/hosts", ownerOnly, wrap(async (req, res) => {
   if (isTemp ? (await whoIs(pin) || {}).admin : ((await whoIs(pin)) || hosts.some(h => h.pin === pin))) return res.status(409).json({ error: "That PIN is already used. Pick another." });
   if (T() !== "dive" && hosts.filter(h => h.role !== "staff").length >= HOST_LIMIT) return res.status(403).json({ error: "Your plan includes " + HOST_LIMIT + " DJ logins. Remove one to add another." });
   if (hosts.some(h => h.name.toLowerCase() === name.toLowerCase())) return res.status(409).json({ error: "There's already a host with that name." });
-  hosts.push({ name, pin, own: false, role: req.body.role === "manager" ? "manager" : "dj" }); await db.setSetting("hosts", JSON.stringify(hosts)); res.json({ ok: true });
+  hosts.push({ name, pin, own: false, role: req.body.role === "manager" ? "manager" : req.body.role === "band" ? "band" : "dj" }); await db.setSetting("hosts", JSON.stringify(hosts)); res.json({ ok: true });
 }));
 app.post("/api/kj/host-terms", wrap(async (req, res) => {
   if (req.kj.admin) return res.json({ ok: true });

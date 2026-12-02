@@ -66,7 +66,20 @@ li .t b{display:block;font-weight:500;overflow-wrap:anywhere}
 #queue li .t .eta{display:block;font-size:13px;color:#9fb3a2;margin-top:2px}
 #queue li .t b{font-size:20px;font-weight:700;color:#ffc93c;line-height:1.2}
 li .t span{display:block;font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
-li.up{background:rgba(57,181,74,.14)}#mineDuo{margin:0;color:var(--green-hi);font-weight:800;text-align:center}#myDuet{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:rgba(57,181,74,.12);border:1px solid var(--green);font-weight:700}li.masked{opacity:.75}li.masked .t b{color:var(--ink-2);font-style:italic}
+li.up{background:rgba(57,181,74,.14)}
+.bandcard{border:2px solid #c77dff!important;background:linear-gradient(160deg,#1e1229,#131713 70%)!important;display:flex;flex-direction:column;gap:10px}
+.bandhd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.bandtag,.djtag{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:#2a1838;color:#c77dff}
+.djtag{background:#143a20;color:#5fd36e;margin-bottom:10px}
+.bandcard .mute,.djtag .mute{color:var(--ink-2);font-weight:600;font-size:13px;letter-spacing:0}
+.bandlist{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:8px}
+.bandlist button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:10px 12px;background:transparent;border:0;border-bottom:1px dashed var(--line);color:var(--ink);font:inherit;cursor:pointer}
+.bandlist button span{color:var(--ink-2);font-size:13px;text-align:right}
+.bandlist button[aria-selected="true"]{background:#2a1838;font-weight:800}
+.bandgo{width:100%;margin-top:10px;min-height:52px;border-radius:999px;border:0;background:#c77dff;color:#1a0626;font:inherit;font-weight:800;font-size:17px;cursor:pointer}
+.bandgo:disabled{opacity:.45}
+.bandticket{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border-radius:14px;background:#2a1838}
+.bandnum{font-family:"Roboto Slab",Georgia,serif;font-size:40px;font-weight:800;line-height:1;color:#c77dff}#mineDuo{margin:0;color:var(--green-hi);font-weight:800;text-align:center}#myDuet{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:rgba(57,181,74,.12);border:1px solid var(--green);font-weight:700}li.masked{opacity:.75}li.masked .t b{color:var(--ink-2);font-style:italic}
 li.up .n{color:var(--green-hi)}
 li.me .t b::after{content:" · you";color:var(--green-hi);font-weight:400}
 li .av{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none;background:#fff;border:2px solid var(--line)}
@@ -477,6 +490,7 @@ body.bandpause #upNext{filter:grayscale(1);opacity:.5}
   </section>
 
   <section class="card" id="formCard">
+    <div class="djtag" id="djTag" hidden>🎤 SIGN UP WITH THE DJ <span class="mute">· any karaoke song</span></div>
     <form id="form" novalidate>
       <div style="display:flex;flex-direction:column;gap:14px">
         <div>
@@ -519,6 +533,7 @@ body.bandpause #upNext{filter:grayscale(1);opacity:.5}
   </section>
 
   <section class="card spot" id="mineCard" hidden>
+    <div class="djtag" id="djTag2" hidden>🎤 WITH THE DJ</div>
     <div class="num" id="mineNum"></div>
     <p class="duo" id="mineDuo" hidden></p>
     <p id="mineLine"></p>
@@ -543,6 +558,23 @@ body.bandpause #upNext{filter:grayscale(1);opacity:.5}
       <button class="go" id="editSave" type="submit">Save song</button>
       <p class="err" id="editErr" role="alert" style="margin:0"></p>
     </form>
+  </section>
+
+  <!-- band karaoke nights: a second line, in purple, only when the band turns it on -->
+  <section class="card bandcard" id="bandCard" hidden>
+    <div class="bandhd"><span class="bandtag">🎸 WITH THE BAND</span><span id="bandWhen" class="mute"></span></div>
+    <h2 id="bandTitle" style="margin:0">Sing with the band</h2>
+    <p id="bandSub" class="mute" style="margin:0">Pick a song the band plays. They play it live. This is separate from your DJ song.</p>
+    <div id="bandMine" hidden>
+      <div class="bandticket"><div><div class="bandnum" id="bandNum"></div><div class="mute" id="bandAhead"></div></div><div style="text-align:right"><b id="bandSong"></b><div class="mute" id="bandArtist"></div></div></div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="ghost" id="bandChange" type="button" style="flex:1;margin:0">Change song</button><button class="ghost" id="bandCancel" type="button" style="flex:1;margin:0">Cancel</button></div>
+    </div>
+    <div id="bandPick">
+      <input id="bandFind" type="search" placeholder="Search the band's songs…" aria-label="Search the band's songs" autocomplete="off">
+      <div class="bandlist" id="bandList" role="listbox" aria-label="The band's songs"></div>
+      <button class="bandgo" id="bandGo" type="button" disabled>🎸 Sign up with the band</button>
+    </div>
+    <p class="err" id="bandErr" role="alert" style="margin:0"></p>
   </section>
 
   <section class="card" id="upNext">
@@ -2514,10 +2546,67 @@ $("singModal").addEventListener("click", e => { if(e.target.id === "singModal") 
 window.diveRefresh = () => Promise.all([refresh(), typeof loadMe === "function" ? loadMe() : null].map(x => Promise.resolve(x).catch(() => {})));
 async function refresh(){
   try{ const inApp = (matchMedia("(display-mode: standalone)").matches || navigator.standalone) ? 1 : 0;
-    const r = await fetch("/api/queue?g=1&app=" + inApp, { cache: "no-store" }); render(await r.json()); }catch(e){}
+    const r = await fetch("/api/queue?g=1&app=" + inApp, { cache: "no-store" }); const qj = await r.json(); render(qj); try{ paintBand(qj.band, qj); }catch(e){} }catch(e){}
   loadMine();
 }
 try{ const n = localStorage.getItem("dive_name"); if(n) $("name").value = n; }catch(e){}
+/* ---------- band karaoke: the purple second line ---------- */
+let bandData = { on: false }, bandSel = null, bandChanging = false;
+function paintBand(b, all){
+  bandData = b || { on: false };
+  const on = !!bandData.on;
+  $("bandCard").hidden = !on; $("djTag").hidden = !on; $("djTag2").hidden = !on;
+  if(!on) return;
+  $("bandTitle").textContent = "Sing with " + (bandData.name || "the band");
+  $("bandWhen").textContent = [bandData.start, bandData.end].filter(Boolean).join(" – ") + (bandData.waiting ? (bandData.start ? " · " : "") + bandData.waiting + " in line" : "");
+  const m = bandData.mine;
+  $("bandMine").hidden = !m || bandChanging; $("bandPick").hidden = !!m && !bandChanging;
+  if(m){
+    $("bandNum").textContent = m.status === "up" ? "▶" : "#" + m.spot;
+    $("bandAhead").textContent = m.status === "up" ? "You're on stage with the band!" : m.spot === 1 ? (bandData.up ? "You're next with the band" : "First up when the band starts") : (m.spot - 1) + " before you";
+    $("bandSong").textContent = m.song; $("bandArtist").textContent = m.artist || "";
+    $("bandChange").hidden = m.status === "up"; $("bandCancel").hidden = m.status === "up";
+  }
+  $("bandGo").textContent = bandChanging ? "🎸 Change my band song" : "🎸 Sign up with the band";
+  paintBandList();
+}
+function paintBandList(){
+  const q = $("bandFind").value.trim().toLowerCase(), L = (bandData.songs || []).filter(x => !q || (x.song + " " + (x.artist || "")).toLowerCase().includes(q));
+  const box = $("bandList"); box.textContent = "";
+  if(!(bandData.songs || []).length){ const d = document.createElement("div"); d.className = "mute"; d.style.padding = "10px 12px"; d.textContent = "The band hasn't added their songs yet."; box.appendChild(d); }
+  L.slice(0, 80).forEach(x => { const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "option");
+    const sel = bandSel && bandSel.song === x.song && bandSel.artist === x.artist; b.setAttribute("aria-selected", sel ? "true" : "false");
+    const t = document.createElement("b"); t.textContent = (sel ? "✓ " : "") + x.song; const a = document.createElement("span"); a.textContent = x.artist || ""; b.append(t, a);
+    b.addEventListener("click", () => { bandSel = x; $("bandGo").disabled = false; $("bandErr").textContent = ""; paintBandList(); }); box.appendChild(b); });
+  $("bandGo").disabled = !bandSel;
+}
+$("bandFind").addEventListener("input", paintBandList);
+$("bandChange").addEventListener("click", () => { bandChanging = true; bandSel = null; paintBand(bandData); $("bandFind").focus(); });
+$("bandCancel").addEventListener("click", async () => {
+  const b = $("bandCancel"); if(b.dataset.armed !== "1"){ b.dataset.armed = "1"; b.textContent = "Tap to confirm"; setTimeout(() => { b.dataset.armed = ""; b.textContent = "Cancel"; }, 4000); return; }
+  try{ const r = await fetch("/api/band/cancel", { method: "POST" }); const j = await r.json().catch(() => ({})); if(!r.ok) $("bandErr").textContent = j.error || "Couldn't cancel."; }catch(e){ $("bandErr").textContent = "No connection. Try again."; }
+  refresh();
+});
+$("bandGo").addEventListener("click", async () => {
+  if(!bandSel) return; $("bandErr").textContent = "";
+  if(bandChanging){
+    try{ const r = await fetch("/api/band/mysong", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bandSel) }); const j = await r.json().catch(() => ({}));
+      if(!r.ok){ $("bandErr").textContent = j.error || "Couldn't change it."; return; } bandChanging = false; bandSel = null; }catch(e){ $("bandErr").textContent = "No connection. Try again."; }
+    refresh(); return;
+  }
+  const name = $("name").value.trim();
+  if(!name){ $("bandErr").textContent = "Enter your name in the sign-up box above first."; $("name").focus(); return; }
+  if(!termsAccepted){ openTerms(); return; }
+  $("bandGo").disabled = true; $("bandGo").textContent = geofenceOn ? "Checking you're at The Dive…" : "Adding you…";
+  try{
+    let spot = {}; if(geofenceOn){ try{ spot = await getSpot(); }catch(e){} }
+    let r = await fetch("/api/band/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, ...bandSel, ...spot }) }), j = await r.json().catch(() => ({}));
+    if(!r.ok && j.error === "far"){ try{ spot = await getSpot(true); r = await fetch("/api/band/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, ...bandSel, ...spot }) }); j = await r.json().catch(() => ({})); }catch(e){} }
+    if(!r.ok){ if(j.error === "terms"){ termsAccepted = false; openTerms(); } else $("bandErr").textContent = j.message || j.error || "Couldn't add you. Try again."; }
+    else { bandSel = null; try{ localStorage.setItem("dive_name", name); }catch(e){} }
+  }catch(e){ $("bandErr").textContent = "No connection. Try again."; }
+  $("bandGo").textContent = "🎸 Sign up with the band"; refresh();
+});
 loadMe(); setInterval(refresh, 5000);
 
 /* ---------- stay fresh when the app comes back ---------- */
