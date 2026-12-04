@@ -39,6 +39,8 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
 .acts{display:flex;gap:6px;flex-wrap:wrap}.acts button{min-height:38px;font-size:14px}
 .tl{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:800;color:var(--ink2)}
 select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0d110d;color:var(--ink);font:inherit;font-size:16px}
+.addbox{border:1px dashed #5a3a7a;border-radius:14px;padding:10px 12px}.addbox summary{font-weight:800;cursor:pointer;color:var(--band)}
+.addbox[open]{display:flex;flex-direction:column;gap:8px}.addbox[open] summary{margin-bottom:4px}
 .err{color:var(--red);font-weight:600;margin:0}.ok{color:#7fe0a4;font-weight:700;margin:0}
 .songs{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:12px}
 .songs div{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-bottom:1px dashed var(--line)}.songs div span{color:var(--ink2);font-size:14px;text-align:right}
@@ -76,6 +78,14 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
     <section aria-labelledby="lineH">
       <div class="row" style="justify-content:space-between"><h2 id="lineH">Band line</h2><span class="sub" id="lineCount" style="flex:0 0 auto"></span></div>
       <button class="go big" id="next" type="button">▶ Next singer</button>
+      <details class="addbox" id="addBox"><summary>➕ Add a singer</summary>
+        <input id="addName" maxlength="30" placeholder="Singer's name" aria-label="Singer's name" autocomplete="off">
+        <input id="addSong" maxlength="80" placeholder="Song (pick from the band's list or type)" aria-label="Song" list="bandSongList" autocomplete="off">
+        <datalist id="bandSongList"></datalist>
+        <input id="addArtist" maxlength="60" placeholder="Artist (optional)" aria-label="Artist" autocomplete="off">
+        <button class="go" id="addGo" type="button">Add to the band line</button>
+        <p class="err" id="addErr" role="alert"></p>
+      </details>
       <ol id="line"></ol>
       <p class="sub" id="lineEmpty">Nobody in the band line yet.</p>
       <p class="err" id="lineErr" role="alert"></p>
@@ -136,6 +146,7 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
     $("next").textContent = L.some(r => r.status === "up") ? (L.some(r => r.status === "queued") ? "▶ Done · next singer" : "✓ Done singing") : "▶ Start: first singer";
     $("next").disabled = !L.length;
     const list = S.songs.list; $("songCount").textContent = list.length + " songs";
+    const dl = $("bandSongList"); if (dl.dataset.n !== String(list.length)) { dl.innerHTML = list.map(x => '<option value="' + esc(x.song) + '">' + esc(x.artist) + "</option>").join(""); dl.dataset.n = list.length; }
     $("songs").innerHTML = list.length ? list.map(x => "<div><b>" + esc(x.song) + "</b><span>" + esc(x.artist) + "</span></div>").join("") : '<div><span style="text-align:left">No songs yet. Scan your list or type it in.</span></div>';
   }
   async function load(){
@@ -166,6 +177,13 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
     } catch (e) { $("songErr").className = "err"; $("songErr").textContent = e.message; }
   });
   ["bandName", "start", "end"].forEach(id => { $(id).addEventListener("input", () => nightDirty = true); $(id).addEventListener("change", () => nightDirty = true); });
+  $("addSong").addEventListener("change", () => { const x = S && S.songs.list.find(y => y.song.toLowerCase() === $("addSong").value.trim().toLowerCase()); if (x && !$("addArtist").value) $("addArtist").value = x.artist || ""; });
+  $("addGo").addEventListener("click", async () => {
+    $("addErr").className = "err"; $("addErr").textContent = "";
+    try { await api("/api/band/add", { name: $("addName").value, song: $("addSong").value, artist: $("addArtist").value });
+      $("addErr").className = "ok"; $("addErr").textContent = "Added " + $("addName").value.trim() + "."; $("addName").value = ""; $("addSong").value = ""; $("addArtist").value = ""; load(); setTimeout(() => $("addErr").textContent = "", 2500);
+    } catch (e) { $("addErr").textContent = e.message; }
+  });
   $("tog").addEventListener("click", async () => { $("nightErr").textContent = ""; try { await api("/api/band/night", { on: !S.night.on }); load(); } catch (e) { $("nightErr").textContent = e.message; } });
   $("saveNight").addEventListener("click", async () => { $("nightErr").className = "err"; $("nightErr").textContent = ""; try { await api("/api/band/night", { name: $("bandName").value, start: $("start").value, end: $("end").value }); nightDirty = false; $("nightErr").className = "ok"; $("nightErr").textContent = "Saved. Singers see it now."; setTimeout(() => $("nightErr").textContent = "", 2500); load(); } catch (e) { $("nightErr").textContent = e.message; } });
   $("out").addEventListener("click", () => { ss("band_pin"); if (S && S.me.role !== "band") { location.href = "/kj"; return; } location.reload(); });

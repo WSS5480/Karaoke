@@ -1428,6 +1428,16 @@ app.post("/api/band/songs/read", bandAuth, wrap(async (req, res) => {
   res.json({ ok: true, songs: cleanBandList(out.songs) });
 }));
 // run the band line: next singer, put someone up now, remove, move to the end
+// KJ (or band) adds a singer to the band line by hand: a walk-up or someone without a phone
+app.post("/api/band/add", bandAuth, wrap(async (req, res) => {
+  const name = cleanName(req.body.name, 30), song = cleanName(req.body.song, 80), artist = cleanName(req.body.artist, 60);
+  if (!name) return res.status(400).json({ error: "Enter the singer's name." });
+  if (!song) return res.status(400).json({ error: "Enter the song." });
+  const pick = (await bandSongs()).list.find(x => x.song.toLowerCase() === song.toLowerCase());
+  const out = await bandEdit(q => { const id = Math.max(0, ...q.map(r => r.id || 0)) + 1;
+    q.push({ id, name, song: pick ? pick.song : song, artist: artist || (pick ? pick.artist : ""), device: "kjband-" + id, status: "queued", at: new Date().toISOString(), by: req.kj.name }); return { id }; });
+  audit(req.kj.name, req.kj.role, "Added " + name + " to the band line (" + song + ")"); res.json({ ok: true, id: out.id });
+}));
 app.post("/api/band/next", bandAuth, wrap(async (req, res) => {
   const out = await bandEdit(q => {
     const now = new Date().toISOString(); q.forEach(r => { if (r.status === "up") { r.status = "done"; r.done_at = now; } });
