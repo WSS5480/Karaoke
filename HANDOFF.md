@@ -22,6 +22,7 @@ Start here if you are a new AI session picking this up. Update this file in the 
 - Local test: `PORT=4012 node server.js` (in-memory; `KJ_PIN=1111 GEOFENCE=off` for scripted tests), Playwright via `NODE_PATH=$(npm root -g)`. Kill with `fuser -k 4012/tcp`.
 
 ## Change log (newest first)
+- 2026-12-03 Singer app on band nights now matches the approved mockup: purple "Live band karaoke tonight" banner, "Who are you singing with?" with side-by-side The DJ / The band cards (count + wait, or "✓ You're #N"), then only the chosen line's sign-up; DJ submit reads "🎤 Sign up with the DJ". Order: choice → DJ song → band song → Up next. /api/queue adds djWait {n,min}. Tested as singer Roldog in both lines.
 - 2026-12-03 Band night name + times: KJ card shows the boxes all the time (set or change any time, on or off; Save updates singers within seconds). Last saved name/times are remembered (setting `bandlast`) and fill in on the next band night, so a regular band only needs the switch.
 - 2026-12-01 KJ page "Last song ends" clock is no longer a floating box (it covered the band switch on the Owner view): it's a slim row inside the pinned top bars. Overlap sweep of /, /site, /band, /kj and every Owner/Manager tab at phone + desktop: no fixed element covers controls (website bottom bar keeps page padding incl. safe area).
 - 2026-12-01 Only the KJ page turns band karaoke on/off and sets the band name + times (KJ card "🎸 Band karaoke tonight", POST /api/kj/bandnight). The band page shows ON/OFF read-only; /api/band/night returns 403.

@@ -67,6 +67,20 @@ li .t b{display:block;font-weight:500;overflow-wrap:anywhere}
 #queue li .t b{font-size:20px;font-weight:700;color:#ffc93c;line-height:1.2}
 li .t span{display:block;font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
 li.up{background:rgba(57,181,74,.14)}
+.linechoice{display:flex;flex-direction:column;gap:12px;margin:0 0 14px}
+.linechoice[hidden]{display:none}
+.lcbanner{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:16px;background:linear-gradient(90deg,#1e1229,#2a1838);border:1px solid #c77dff}
+.lcbanner .lcic{font-size:28px}.lcbanner b{font-size:17px}
+.lccap{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2);font-weight:800}
+.linechoice .lch{margin:0;font-family:"Roboto Slab",Georgia,serif;font-size:26px;line-height:1.15;color:var(--ink);text-transform:none;letter-spacing:0;font-weight:800}
+.lcpick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lcopt{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;border-radius:16px;padding:14px 12px;border:2px solid var(--line);background:#141914;color:var(--ink);font:inherit;cursor:pointer;min-height:168px}
+.lcopt .lcbig{font-size:30px;line-height:1}.lcopt b{font-size:18px}.lcopt small{color:var(--ink-2);font-size:13px;line-height:1.35}
+.lcopt.dj[aria-checked="true"]{border-color:#39b54a;background:#12261a}
+.lcopt.band[aria-checked="true"]{border-color:#c77dff;background:#1e1229}
+.lctag{margin-top:auto;font-size:13px;font-weight:800;padding:5px 10px;border-radius:999px}
+.lcopt.dj .lctag{background:#143a20;color:#5fd36e}.lcopt.band .lctag{background:#2a1838;color:#c77dff}
+.lcnote{margin:0;font-size:14px}
 .bandcard{border:2px solid #c77dff!important;background:linear-gradient(160deg,#1e1229,#131713 70%)!important;display:flex;flex-direction:column;gap:10px}
 .bandhd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .bandtag,.djtag{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:#2a1838;color:#c77dff}
@@ -487,6 +501,17 @@ body.bandpause #upNext{filter:grayscale(1);opacity:.5}
     </div>
     <p class="err" id="picErr" role="alert" style="margin:0"></p>
     <p class="hint" id="picNote" style="margin:0;color:var(--ink-2)" hidden></p>
+  </section>
+
+  <!-- band nights: pick who you're singing with first (matches the approved mockup) -->
+  <section class="linechoice" id="lineChoice" hidden aria-labelledby="lcH">
+    <div class="lcbanner"><span class="lcic" aria-hidden="true">🎸</span><div><b>Live band karaoke tonight</b><div class="mute" id="lcBandLine"></div></div></div>
+    <h2 id="lcH" class="lch">Who are you singing with?</h2>
+    <div class="lcpick" role="radiogroup" aria-labelledby="lcH">
+      <button type="button" class="lcopt dj" id="lcDj" role="radio" aria-checked="true"><span class="lcbig" aria-hidden="true">🎤</span><b>The DJ</b><small>Any song from the karaoke list. Words on the screen.</small><span class="lctag" id="lcDjTag"></span></button>
+      <button type="button" class="lcopt band" id="lcBand" role="radio" aria-checked="false"><span class="lcbig" aria-hidden="true">🎸</span><b>The band</b><small>Pick from the band's songs. They play it live.</small><span class="lctag" id="lcBandTag"></span></button>
+    </div>
+    <p class="mute lcnote">You can be in <b>both</b> lines: one song with the DJ and one with the band.</p>
   </section>
 
   <section class="card" id="formCard">
@@ -1181,7 +1206,7 @@ $("form").addEventListener("submit", async e => {
   $("submit").disabled = true; $("submit").textContent = geofenceOn ? "Checking you're at The Dive…" : "Adding you…";
   const ok = await doSignup(name, song, artist, $("err"));
   if(ok){ $("song").value = ""; $("artist").value = ""; artistMine = false; artistChosen = ""; paintClr(); }
-  $("submit").disabled = false; $("submit").textContent = "Put me on the list";
+  $("submit").disabled = false; $("submit").textContent = bandData && bandData.on ? "🎤 Sign up with the DJ" : "Put me on the list";
   refresh();
 });
 
@@ -1228,7 +1253,7 @@ $("editForm").addEventListener("submit", async e => {
   $("editSave").disabled = false;
 });
 // sign-up form sits right under the title so a fresh scan can sign up without scrolling
-(function(){ const v = $("venueLine"), f = $("formCard"), pc = $("picCard"); const mc = $("mineCard"); const un = $("upNext"); const cc = $("closedCard"); if(v && f){ v.after(f); if(cc) f.before(cc); if(mc) f.after(mc); if(un) (mc || f).after(un); if(pc) (un || mc || f).after(pc); } })();
+(function(){ const v = $("venueLine"), f = $("formCard"), pc = $("picCard"); const mc = $("mineCard"); const un = $("upNext"); const cc = $("closedCard"); if(v && f){ v.after(f); if(cc) f.before(cc); if(mc) f.after(mc); const lc = $("lineChoice"), bc = $("bandCard"); if(lc) f.before(lc); if(bc) (mc || f).after(bc); if(un) (bc || mc || f).after(un); if(pc) (un || mc || f).after(pc); } })();   // band nights: choice on top, then the DJ song, then the band song
 $("cancel").addEventListener("click", async () => {
   if($("cancel").dataset.armed !== "1"){ $("cancel").dataset.armed = "1"; $("cancel").textContent = "Tap again to cancel"; setTimeout(() => { $("cancel").dataset.armed = ""; $("cancel").textContent = "Cancel my song"; }, 4000); return; }
   await fetch("/api/cancel", { method: "POST" }).catch(() => {});
@@ -2552,15 +2577,28 @@ async function refresh(){
 try{ const n = localStorage.getItem("dive_name"); if(n) $("name").value = n; }catch(e){}
 /* ---------- band karaoke: the purple second line ---------- */
 let bandData = { on: false }, bandSel = null, bandChanging = false;
+let lineChoice = "";   // "dj" or "band" on band nights; picked with the two cards at the top
 function paintBand(b, all){
   bandData = b || { on: false };
   const on = !!bandData.on;
-  $("bandCard").hidden = !on; $("djTag").hidden = !on; $("djTag2").hidden = !on;
-  if(!on) return;
+  $("bandCard").hidden = !on; $("djTag").hidden = !on; $("djTag2").hidden = !on; $("lineChoice").hidden = !on;
+  if(!on){ if(!$("submit").disabled) $("submit").textContent = "Put me on the list"; return; }
+  const djMine = all && all.mine && !all.mine.partner ? all.mine : null, bMine = bandData.mine;
+  if(!lineChoice) lineChoice = djMine && !bMine ? "band" : "dj";
+  const djSpot = djMine ? (all.mine.status === "up" ? "▶ You're up with the DJ" : "✓ You're #" + ((all.queue || []).filter(r => r.status === "queued").findIndex(r => r.id === djMine.id) + 1) + " with the DJ") : "";
+  const dw = all && all.djWait;
+  $("lcDjTag").textContent = djSpot || ((dw ? dw.n : 0) + " in line" + (dw && dw.min ? " · ~" + dw.min + " min" : ""));
+  $("lcBandTag").textContent = bMine ? (bMine.status === "up" ? "▶ You're up with the band" : "✓ You're #" + bMine.spot + " with the band") : (bandData.waiting || 0) + " in line" + (bandData.waiting ? " · ~" + (bandData.waiting * 4) + " min" : "");
+  $("lcBandLine").textContent = [bandData.name || "The band", [bandData.start, bandData.end].filter(Boolean).join(" – "), "sing with a real band"].filter(Boolean).join(" · ");
+  $("lcDj").setAttribute("aria-checked", lineChoice === "dj"); $("lcBand").setAttribute("aria-checked", lineChoice === "band");
+  // show only the sign-up for the line they picked; songs already in line always stay visible
+  if(lineChoice === "band") $("formCard").hidden = true;
+  if(!$("submit").disabled) $("submit").textContent = "🎤 Sign up with the DJ";
+  $("bandCard").hidden = lineChoice !== "band" && !bMine;
   $("bandTitle").textContent = "Sing with " + (bandData.name || "the band");
   $("bandWhen").textContent = [bandData.start, bandData.end].filter(Boolean).join(" – ") + (bandData.waiting ? (bandData.start ? " · " : "") + bandData.waiting + " in line" : "");
   const m = bandData.mine;
-  $("bandMine").hidden = !m || bandChanging; $("bandPick").hidden = !!m && !bandChanging;
+  $("bandMine").hidden = !m || bandChanging; $("bandPick").hidden = !!m && !bandChanging; $("bandSub").hidden = !!m && !bandChanging;
   if(m){
     $("bandNum").textContent = m.status === "up" ? "▶" : "#" + m.spot;
     $("bandAhead").textContent = m.status === "up" ? "You're on stage with the band!" : m.spot === 1 ? (bandData.up ? "You're next with the band" : "First up when the band starts") : (m.spot - 1) + " before you";
@@ -2581,6 +2619,8 @@ function paintBandList(){
   $("bandGo").disabled = !bandSel;
 }
 $("bandFind").addEventListener("input", paintBandList);
+$("lcDj").addEventListener("click", () => { lineChoice = "dj"; refresh(); setTimeout(() => { const f = $("formCard").hidden ? $("mineCard") : $("formCard"); f.scrollIntoView({ behavior: "smooth", block: "start" }); }, 250); });
+$("lcBand").addEventListener("click", () => { lineChoice = "band"; refresh(); setTimeout(() => $("bandCard").scrollIntoView({ behavior: "smooth", block: "start" }), 250); });
 $("bandChange").addEventListener("click", () => { bandChanging = true; bandSel = null; paintBand(bandData); $("bandFind").focus(); });
 $("bandCancel").addEventListener("click", async () => {
   const b = $("bandCancel"); if(b.dataset.armed !== "1"){ b.dataset.armed = "1"; b.textContent = "Tap to confirm"; setTimeout(() => { b.dataset.armed = ""; b.textContent = "Cancel"; }, 4000); return; }
