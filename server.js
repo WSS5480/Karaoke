@@ -1322,7 +1322,13 @@ app.post("/api/kj/announce", wrap(async (req, res) => {
    Band night: setting bandnight:<date> {on,name,start,end}. Band's song list: setting bandsongs {list:[{song,artist}], at, by} (kept, rescanned any night).
    Band line: setting bandq:<date> [{id,name,song,artist,device,status:queued|up|done,at,done_at}]. Kept apart from the DJ line on purpose. */
 const BAND_SHOW = 3;   // singers see the singer up + the next 3, like the DJ line
-async function bandNight() { try { const v = JSON.parse((await db.getSetting("bandnight:" + barDay().date)) || "{}"); return { on: !!v.on, name: v.name || "", start: v.start || "", end: v.end || "" }; } catch (e) { return { on: false, name: "", start: "", end: "" }; } }
+// tonight's band night; name and times fall back to the last ones the KJ saved, so a regular band only needs the switch flipped
+async function bandNight() {
+  let v = {}, last = {};
+  try { v = JSON.parse((await db.getSetting("bandnight:" + barDay().date)) || "{}"); } catch (e) {}
+  try { last = JSON.parse((await db.getSetting("bandlast")) || "{}"); } catch (e) {}
+  return { on: !!v.on, name: v.name !== undefined ? v.name : (last.name || ""), start: v.start !== undefined ? v.start : (last.start || ""), end: v.end !== undefined ? v.end : (last.end || "") };
+}
 async function bandSongs() { try { const v = JSON.parse((await db.getSetting("bandsongs")) || "{}"); return { list: Array.isArray(v.list) ? v.list : [], at: v.at || "", by: v.by || "" }; } catch (e) { return { list: [], at: "", by: "" }; } }
 async function bandQ() { try { const v = JSON.parse((await db.getSetting("bandq:" + barDay().date)) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 const bandLocks = new Map();
@@ -1394,7 +1400,7 @@ app.get("/api/band/state", bandAuth, wrap(async (req, res) => {
 async function setBandNight(req, res) {
   const b = req.body || {}, cur = await bandNight();
   const v = { on: b.on === undefined ? cur.on : !!b.on, name: b.name === undefined ? cur.name : clean(b.name, 40), start: b.start === undefined ? cur.start : clean(b.start, 12), end: b.end === undefined ? cur.end : clean(b.end, 12) };
-  await db.setSetting("bandnight:" + barDay().date, JSON.stringify(v)); audit(req.kj.name, req.kj.role, "Band karaoke " + (v.on ? "on" : "off") + (v.name ? " (" + v.name + ")" : "")); res.json({ ok: true, night: v });
+  await db.setSetting("bandnight:" + barDay().date, JSON.stringify(v)); await db.setSetting("bandlast", JSON.stringify({ name: v.name, start: v.start, end: v.end })); audit(req.kj.name, req.kj.role, "Band karaoke " + (v.on ? "on" : "off") + (v.name ? " (" + v.name + ")" : "")); res.json({ ok: true, night: v });
 }
 app.post("/api/kj/bandnight", wrap(setBandNight));
 app.post("/api/band/night", bandAuth, wrap(async (req, res) => res.status(403).json({ error: "Only the KJ turns band karaoke on or off (KJ page)." })));

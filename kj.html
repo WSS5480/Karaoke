@@ -229,7 +229,7 @@ li.locked .t b{color:#5fd36e!important}li.locked .t b::before{content:"🔒 ";}
   <!-- band karaoke: only the KJ page turns it on for the night; the band runs its own line at /band -->
   <section class="bandnight" id="bandNightCard" aria-labelledby="bnH">
     <div class="bnrow"><b id="bnH">🎸 Band karaoke tonight</b><button type="button" class="bntog" id="bnTog" aria-pressed="false" aria-label="Band karaoke tonight"></button></div>
-    <div id="bnMore" hidden>
+    <div id="bnMore">
       <input id="bnName" maxlength="40" placeholder="Band name (singers see this)" aria-label="Band name">
       <div class="bnrow"><input id="bnStart" maxlength="12" placeholder="Start (10 PM)" aria-label="Start time"><input id="bnEnd" maxlength="12" placeholder="End (12 AM)" aria-label="End time"></div>
       <button type="button" id="bnSave">Save band name and times</button>
@@ -756,9 +756,9 @@ let bandOn = false;
 let bnState = { on: false };
 function paintBandNight(n){
   bnState = n || { on: false }; const on = !!bnState.on;
-  $("bnTog").classList.toggle("on", on); $("bnTog").setAttribute("aria-pressed", on); $("bnMore").hidden = !on; $("bandNightCard").classList.toggle("on", on);
+  $("bnTog").classList.toggle("on", on); $("bnTog").setAttribute("aria-pressed", on); $("bnMore").hidden = false;   // name and times can be set or changed any time, on or off $("bandNightCard").classList.toggle("on", on);
   if(document.activeElement !== $("bnName")) $("bnName").value = bnState.name || ""; if(document.activeElement !== $("bnStart")) $("bnStart").value = bnState.start || ""; if(document.activeElement !== $("bnEnd")) $("bnEnd").value = bnState.end || "";
-  $("bnLine").textContent = on ? "Singers see “Sing with " + (bnState.name || "the band") + "”. " + (bnState.waiting || 0) + " in the band line · " + (bnState.songs || 0) + " songs on the band's list. The band runs its line at /band." : "Off. Turn on for nights the band does live karaoke.";
+  $("bnLine").textContent = on ? "Singers see “Sing with " + (bnState.name || "the band") + "”. " + (bnState.waiting || 0) + " in the band line · " + (bnState.songs || 0) + " songs on the band's list. The band runs its line at /band." : "Off. Flip the switch on band nights. The name and times above are remembered from last time; change them any time and tap Save.";
 }
 $("bnTog").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { on: !bnState.on }); paintBandNight({ ...bnState, ...j.night }); }catch(e){} });
 $("bnSave").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { name: $("bnName").value, start: $("bnStart").value, end: $("bnEnd").value }); paintBandNight({ ...bnState, ...j.night }); $("bnSave").textContent = "Saved ✓"; setTimeout(() => $("bnSave").textContent = "Save band name and times", 1800); }catch(e){} });
