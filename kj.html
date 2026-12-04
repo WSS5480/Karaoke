@@ -74,7 +74,14 @@ h2 span{font-family:var(--body);font-weight:500;letter-spacing:0;text-transform:
 .bandnight select{width:100%;padding:10px;border-radius:10px;border:1px solid #3a2a4a;background:#0d110d;color:inherit;font:inherit;font-size:16px}
 .bandnight input{letter-spacing:0;text-transform:none;font-size:16px;text-align:left;width:100%;padding:10px;border-radius:10px;border:1px solid #3a2a4a;background:#0d110d;color:inherit;font:inherit}
 .bandnight #bnMore{display:flex;flex-direction:column;gap:8px}.bandnight #bnMore[hidden]{display:none}
-.bandnight #bnSave{min-height:42px;border-radius:999px;border:1px solid #c77dff;background:transparent;color:#c77dff;font:inherit;font-weight:800}
+
+.bandnight .bnsum{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;background:#2a1838}.bandnight .bnsum b{font-size:18px}.bandnight .bnsum span{color:#d9c6ea;font-size:14px}
+.bandnight .bnsum[hidden],.bandnight .bnbtns[hidden],.bandnight .bnadd[hidden]{display:none}
+.bandnight .bnbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bandnight .bnbtns button,.bandnight .bnrow button{min-height:44px;border-radius:999px;border:1px solid #c77dff;background:transparent;color:#e7d4f7;font:inherit;font-weight:800;cursor:pointer;flex:1}
+.bandnight button.bnprimary{background:#c77dff;color:#1a0626}
+.bandnight .bnadd{display:flex;flex-direction:column;gap:8px}
+.bandnight .bnmsg{margin:0;font-size:13px;font-weight:700;color:#7fe0a4;min-height:0}.bandnight .bnmsg:empty{display:none}
 .bandnight .bnopen{display:block;text-align:center;padding:11px 12px;border-radius:999px;background:#c77dff;color:#1a0626;font-weight:800;text-decoration:none}
 .bandnight .bnline{margin:0;font-size:13px;color:#b9a8c8}
 .bntog{width:56px;height:32px;border-radius:999px;background:#333;position:relative;border:0;flex:0 0 56px;cursor:pointer}
@@ -232,13 +239,25 @@ li.locked .t b{color:#5fd36e!important}li.locked .t b::before{content:"🔒 ";}
   <!-- band karaoke: only the KJ page turns it on for the night; the band runs its own line at /band -->
   <section class="bandnight" id="bandNightCard" aria-labelledby="bnH">
     <div class="bnrow"><b id="bnH">🎸 Band karaoke tonight</b><button type="button" class="bntog" id="bnTog" aria-pressed="false" aria-label="Band karaoke tonight"></button></div>
+    <div class="bnsum" id="bnSum" hidden><b id="bnSumName"></b><span id="bnSumTime"></span></div>
+    <div class="bnbtns" id="bnBtns" hidden>
+      <button type="button" id="bnEditBtn">✏️ Edit band</button>
+      <button type="button" id="bnAddBtn">➕ Add singer</button>
+    </div>
+    <div id="bnAdd" class="bnadd" hidden>
+      <input id="bnAddName" maxlength="30" placeholder="Singer's name" aria-label="Singer's name" autocomplete="off">
+      <input id="bnAddSong" maxlength="80" placeholder="Song (band's list or type)" aria-label="Song" list="bnSongList" autocomplete="off"><datalist id="bnSongList"></datalist>
+      <input id="bnAddArtist" maxlength="60" placeholder="Artist (optional)" aria-label="Artist" autocomplete="off">
+      <div class="bnrow"><button type="button" id="bnAddGo" class="bnprimary">Add to the band line</button><button type="button" id="bnAddCancel">Cancel</button></div>
+    </div>
     <div id="bnMore">
       <input id="bnName" maxlength="40" placeholder="Band name (singers see this)" aria-label="Band name">
       <div class="bnrow"><label class="bnlab">Start<select id="bnStart" aria-label="Band start time"><option value="">Pick a time</option><option>4:00 PM</option><option>4:30 PM</option><option>5:00 PM</option><option>5:30 PM</option><option>6:00 PM</option><option>6:30 PM</option><option>7:00 PM</option><option>7:30 PM</option><option>8:00 PM</option><option>8:30 PM</option><option>9:00 PM</option><option>9:30 PM</option><option>10:00 PM</option><option>10:30 PM</option><option>11:00 PM</option><option>11:30 PM</option><option>12:00 AM (midnight)</option><option>12:30 AM</option><option>1:00 AM</option><option>1:30 AM</option><option>2:00 AM</option><option>2:30 AM</option><option>3:00 AM</option></select></label><label class="bnlab">End<select id="bnEnd" aria-label="Band end time"><option value="">Pick a time</option><option>4:00 PM</option><option>4:30 PM</option><option>5:00 PM</option><option>5:30 PM</option><option>6:00 PM</option><option>6:30 PM</option><option>7:00 PM</option><option>7:30 PM</option><option>8:00 PM</option><option>8:30 PM</option><option>9:00 PM</option><option>9:30 PM</option><option>10:00 PM</option><option>10:30 PM</option><option>11:00 PM</option><option>11:30 PM</option><option>12:00 AM (midnight)</option><option>12:30 AM</option><option>1:00 AM</option><option>1:30 AM</option><option>2:00 AM</option><option>2:30 AM</option><option>3:00 AM</option></select></label></div>
-      <button type="button" id="bnSave">Save band name and times</button>
+      <div class="bnrow"><button type="button" id="bnSave" class="bnprimary">Save band name and times</button><button type="button" id="bnCancel" hidden>Cancel</button></div>
     </div>
+    <p class="bnmsg" id="bnMsg" role="status"></p>
     <p class="bnline" id="bnLine"></p>
-    <a class="bnopen" id="bnOpen" href="/band">🎸 Band line &amp; songs: edit singers, songs and the band's list →</a>
+    <a class="bnopen" id="bnOpen" href="/band">🎸 Band line &amp; songs →</a>
   </section>
   <div class="install" id="installBar" hidden>
     <img src="/kj-icon-192.png" alt="">
@@ -757,17 +776,34 @@ function paintLastClk(){
   el.setAttribute("aria-label", "Last song ends about " + f(L.at) + ". " + $("lastClkS").textContent);
 }
 let bandOn = false;
-let bnState = { on: false }, bnDirty = false;   // bnDirty: name/times changed but not saved yet, so the refresh leaves them alone
+let bnState = { on: false }, bnDirty = false, bnEditing = false, bnAdding = false;   // bnDirty: name/times changed but not saved yet, so the refresh leaves them alone
 function paintBandNight(n){
   bnState = n || { on: false }; const on = !!bnState.on;
-  $("bnTog").classList.toggle("on", on); $("bnTog").setAttribute("aria-pressed", on); $("bnMore").hidden = false;   // name and times can be set or changed any time, on or off $("bandNightCard").classList.toggle("on", on);
+  $("bnTog").classList.toggle("on", on); $("bnTog").setAttribute("aria-pressed", on);
+  // once the band is set: a one-line summary + Edit band / Add singer; the editor opens only on Edit (or when nothing is set yet)
+  const isSet = !!(bnState.name || bnState.start || bnState.end), editing = bnEditing || !isSet;
+  $("bnSum").hidden = editing; $("bnBtns").hidden = editing; $("bnMore").hidden = !editing; $("bnCancel").hidden = !isSet;
+  $("bnSumName").textContent = bnState.name || "The band"; $("bnSumTime").textContent = [bnState.start, bnState.end].filter(Boolean).join(" – ") || "No times set";
+  $("bnAdd").hidden = !bnAdding || editing; $("bnAddBtn").hidden = !on;
+  const dl = $("bnSongList"), L = bnState.songList || []; if(dl.dataset.n !== String(L.length)){ dl.innerHTML = ""; L.forEach(x => { const o = document.createElement("option"); o.value = x.song; o.textContent = x.artist || ""; dl.appendChild(o); }); dl.dataset.n = L.length; } $("bandNightCard").classList.toggle("on", on);
   if(!bnDirty && document.activeElement !== $("bnName")) $("bnName").value = bnState.name || ""; if(!bnDirty) for(const [id, v] of [["bnStart", bnState.start], ["bnEnd", bnState.end]]){ const el = $(id); if(document.activeElement === el) continue; if(v && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v)); el.value = v || ""; }
-  $("bnLine").textContent = on ? "Singers see “Sing with " + (bnState.name || "the band") + "”. " + (bnState.waiting || 0) + " in the band line · " + (bnState.songs || 0) + " songs on the band's list. The band runs its line at /band." : "Off. Flip the switch on band nights. The name and times above are remembered from last time; change them any time and tap Save.";
+  $("bnLine").textContent = on ? (bnState.waiting || 0) + " in the band line · " + (bnState.songs || 0) + " songs on the band's list" : "Off. Flip the switch on band nights. The name and times above are remembered from last time; change them any time and tap Save.";
 }
 $("bnOpen").addEventListener("click", () => { try{ sessionStorage.setItem("band_pin", pin); }catch(e){} });   // same PIN on the band page, no second sign-in
 $("bnTog").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { on: !bnState.on }); paintBandNight({ ...bnState, ...j.night }); }catch(e){} });
 ["bnName", "bnStart", "bnEnd"].forEach(id => { $(id).addEventListener("input", () => bnDirty = true); $(id).addEventListener("change", () => bnDirty = true); });
-$("bnSave").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { name: $("bnName").value, start: $("bnStart").value, end: $("bnEnd").value }); bnDirty = false; paintBandNight({ ...bnState, ...j.night }); $("bnSave").textContent = "Saved ✓"; setTimeout(() => $("bnSave").textContent = "Save band name and times", 1800); }catch(e){} });
+$("bnSave").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { name: $("bnName").value, start: $("bnStart").value, end: $("bnEnd").value }); bnDirty = false; bnEditing = false; paintBandNight({ ...bnState, ...j.night }); bnFlash("Saved. Singers see it now."); }catch(e){ bnFlash(e.message || "Couldn't save."); } });
+function bnFlash(t){ $("bnMsg").textContent = t; clearTimeout(bnFlash.t); bnFlash.t = setTimeout(() => $("bnMsg").textContent = "", 2500); }
+$("bnEditBtn").addEventListener("click", () => { bnEditing = true; bnAdding = false; bnDirty = false; paintBandNight(bnState); $("bnName").focus(); });
+$("bnCancel").addEventListener("click", () => { bnEditing = false; bnDirty = false; paintBandNight(bnState); });
+$("bnAddBtn").addEventListener("click", () => { bnAdding = !bnAdding; paintBandNight(bnState); if(bnAdding) $("bnAddName").focus(); });
+$("bnAddCancel").addEventListener("click", () => { bnAdding = false; paintBandNight(bnState); });
+$("bnAddSong").addEventListener("change", () => { const x = (bnState.songList || []).find(y => y.song.toLowerCase() === $("bnAddSong").value.trim().toLowerCase()); if(x && !$("bnAddArtist").value) $("bnAddArtist").value = x.artist || ""; });
+$("bnAddGo").addEventListener("click", async () => {
+  const name = $("bnAddName").value.trim();
+  try{ await api("/api/band/add", { name, song: $("bnAddSong").value, artist: $("bnAddArtist").value }); $("bnAddName").value = ""; $("bnAddSong").value = ""; $("bnAddArtist").value = ""; bnAdding = false; bnFlash("Added " + name + " to the band line."); load(); }
+  catch(e){ bnFlash(e.message || "Couldn't add."); }
+});
 function paintBand(on){ bandOn = !!on; const b = $("bandBar"); b.classList.toggle("on", bandOn); b.textContent = bandOn ? "⏸ PAUSED FOR BAND · tap to resume" : "⏸ Pause for band"; }
 $("bandBar").addEventListener("click", async () => { const want = !bandOn; paintBand(want); try{ const j = await api("/api/kj/bandpause", { on: want }); paintBand(j.band); }catch(e){ paintBand(!want); } });
 function render(){
