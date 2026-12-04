@@ -1404,7 +1404,8 @@ async function setBandNight(req, res) {
   await db.setSetting("bandnight:" + barDay().date, JSON.stringify(v)); await db.setSetting("bandlast", JSON.stringify({ name: v.name, start: v.start, end: v.end })); audit(req.kj.name, req.kj.role, "Band karaoke " + (v.on ? "on" : "off") + (v.name ? " (" + v.name + ")" : "")); res.json({ ok: true, night: v });
 }
 app.post("/api/kj/bandnight", wrap(setBandNight));
-app.post("/api/band/night", bandAuth, wrap(async (req, res) => res.status(403).json({ error: "Only the KJ turns band karaoke on or off (KJ page)." })));
+// KJ logins on the band page can edit the night too; a Band login can't
+app.post("/api/band/night", bandAuth, wrap(async (req, res) => { if (req.kj.band) return res.status(403).json({ error: "Only the KJ turns band karaoke on or off and sets the band name and times." }); return setBandNight(req, res); }));
 const cleanBandList = L => { const seen = new Set(), out = []; for (const x of (Array.isArray(L) ? L : [])) { const song = cleanName(x && x.song, 80), artist = cleanName(x && x.artist, 60); if (!song) continue; const k = bandKey(song, artist); if (seen.has(k)) continue; seen.add(k); out.push({ song, artist }); if (out.length >= 400) break; } return out.sort((a, b) => a.song.localeCompare(b.song)); };
 app.post("/api/band/songs", bandAuth, wrap(async (req, res) => {
   const list = cleanBandList(req.body.list);

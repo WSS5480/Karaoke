@@ -37,6 +37,8 @@ li .t{display:flex;gap:10px;align-items:baseline}li .t i{font-style:normal;font-
 li .t b{font-size:18px;overflow-wrap:anywhere}
 li .s{color:var(--ink2);overflow-wrap:anywhere}
 .acts{display:flex;gap:6px;flex-wrap:wrap}.acts button{min-height:38px;font-size:14px}
+.tl{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:800;color:var(--ink2)}
+select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0d110d;color:var(--ink);font:inherit;font-size:16px}
 .err{color:var(--red);font-weight:600;margin:0}.ok{color:#7fe0a4;font-weight:700;margin:0}
 .songs{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:12px}
 .songs div{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-bottom:1px dashed var(--line)}.songs div span{color:var(--ink2);font-size:14px;text-align:right}
@@ -61,6 +63,13 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
     <section class="band" aria-labelledby="nightH">
       <h2 id="nightH">Tonight</h2>
       <p id="nightStatus" style="margin:0;font-weight:800;font-size:18px"></p>
+      <div id="kjEdit" hidden>
+        <div class="sw" style="margin-top:4px"><span>Band karaoke tonight</span><button class="tog" id="tog" type="button" aria-label="Band karaoke tonight"></button></div>
+        <input id="bandName" maxlength="40" placeholder="Band name (singers see this)" aria-label="Band name" style="margin-top:8px">
+        <div class="row" style="margin-top:8px"><label class="tl">Start<select id="start" aria-label="Start time"><option value="">Pick a time</option><option>4:00 PM</option><option>4:30 PM</option><option>5:00 PM</option><option>5:30 PM</option><option>6:00 PM</option><option>6:30 PM</option><option>7:00 PM</option><option>7:30 PM</option><option>8:00 PM</option><option>8:30 PM</option><option>9:00 PM</option><option>9:30 PM</option><option>10:00 PM</option><option>10:30 PM</option><option>11:00 PM</option><option>11:30 PM</option><option>12:00 AM (midnight)</option><option>12:30 AM</option><option>1:00 AM</option><option>1:30 AM</option><option>2:00 AM</option><option>2:30 AM</option><option>3:00 AM</option></select></label><label class="tl">End<select id="end" aria-label="End time"><option value="">Pick a time</option><option>4:00 PM</option><option>4:30 PM</option><option>5:00 PM</option><option>5:30 PM</option><option>6:00 PM</option><option>6:30 PM</option><option>7:00 PM</option><option>7:30 PM</option><option>8:00 PM</option><option>8:30 PM</option><option>9:00 PM</option><option>9:30 PM</option><option>10:00 PM</option><option>10:30 PM</option><option>11:00 PM</option><option>11:30 PM</option><option>12:00 AM (midnight)</option><option>12:30 AM</option><option>1:00 AM</option><option>1:30 AM</option><option>2:00 AM</option><option>2:30 AM</option><option>3:00 AM</option></select></label></div>
+        <button id="saveNight" type="button" style="margin-top:8px;width:100%">Save band name and times</button>
+        <p class="err" id="nightErr" role="alert"></p>
+      </div>
       <p class="sub" id="djLine"></p>
     </section>
 
@@ -94,7 +103,7 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
   const $ = id => document.getElementById(id);
   const sg = k => { try { return sessionStorage.getItem(k) || ""; } catch (e) { return ""; } };
   const ss = (k, v) => { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) {} };
-  let PIN = sg("band_pin") || sg("kj_pin"), S = null, timer = null;   // opened from the KJ page: same PIN, no second sign-in
+  let PIN = sg("band_pin") || sg("kj_pin"), S = null, timer = null, nightDirty = false;   // nightDirty: name/times typed but not saved yet   // opened from the KJ page: same PIN, no second sign-in
   async function api(path, body){
     const r = await fetch(path, { method: body ? "POST" : "GET", cache: "no-store", headers: Object.assign({ "x-kj-pin": PIN }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(j.error || "Something went wrong. Try again."); e.status = r.status; throw e; } return j;
@@ -105,6 +114,12 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
     $("backKj").hidden = S.me.role === "band";
     $("nightStatus").textContent = n.on ? "✅ Band karaoke is ON" + (n.start || n.end ? " · " + [n.start, n.end].filter(Boolean).join(" – ") : "") + ". Singers can sign up with you." : "⏳ Band karaoke is OFF. The KJ turns it on from the KJ page.";
     $("nightStatus").style.color = n.on ? "#7fe0a4" : "var(--ink2)";
+    const kj = S.me.role !== "band"; $("kjEdit").hidden = !kj;
+    if (kj) { $("tog").classList.toggle("on", n.on); $("tog").setAttribute("aria-pressed", n.on); }
+    if (kj && !nightDirty) {
+      if (document.activeElement !== $("bandName")) $("bandName").value = n.name;
+      for (const [id, v] of [["start", n.start], ["end", n.end]]) { const el = $(id); if (document.activeElement === el) continue; if (v && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v)); el.value = v || ""; } }
+    if (kj) $("nightStatus").textContent = n.on ? "✅ Band karaoke is ON. Singers can sign up with the band." : "⏳ Band karaoke is OFF. Flip the switch to turn it on.";
     $("djLine").textContent = S.djPaused ? "⏸ The DJ is paused for the band." : "The DJ line is running. The KJ pauses it for your set.";
     const L = S.line, ol = $("line"); ol.innerHTML = ""; let w = 0;
     $("lineEmpty").hidden = L.length > 0; $("lineCount").textContent = L.filter(r => r.status === "queued").length + " waiting · " + S.sung + " sung";
@@ -150,6 +165,9 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
       openEd(toText(j.songs), "Found <b>" + j.songs.length + "</b> songs. Fix anything it misread, then <b>Save list</b>. (Saving replaces your old list.)");
     } catch (e) { $("songErr").className = "err"; $("songErr").textContent = e.message; }
   });
+  ["bandName", "start", "end"].forEach(id => { $(id).addEventListener("input", () => nightDirty = true); $(id).addEventListener("change", () => nightDirty = true); });
+  $("tog").addEventListener("click", async () => { $("nightErr").textContent = ""; try { await api("/api/band/night", { on: !S.night.on }); load(); } catch (e) { $("nightErr").textContent = e.message; } });
+  $("saveNight").addEventListener("click", async () => { $("nightErr").className = "err"; $("nightErr").textContent = ""; try { await api("/api/band/night", { name: $("bandName").value, start: $("start").value, end: $("end").value }); nightDirty = false; $("nightErr").className = "ok"; $("nightErr").textContent = "Saved. Singers see it now."; setTimeout(() => $("nightErr").textContent = "", 2500); load(); } catch (e) { $("nightErr").textContent = e.message; } });
   $("out").addEventListener("click", () => { ss("band_pin"); if (S && S.me.role !== "band") { location.href = "/kj"; return; } location.reload(); });
   function start(){ $("gate").hidden = true; $("app").hidden = false; load(); clearInterval(timer); timer = setInterval(() => { if (!document.hidden && $("editor").hidden) load(); }, 4000); }
   $("gate").addEventListener("submit", async e => {
