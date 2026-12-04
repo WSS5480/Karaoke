@@ -1389,7 +1389,8 @@ async function bandAuth(req, res, next) {
     const who = await whoIs(String(req.headers["x-kj-pin"] || ""), nm);
     if (who && who.pick) return res.status(409).json({ error: "Tap your name.", pickName: true, names: who.pick });
     if (!who) { l.push(t); pinTries.set(req.ip, l); return res.status(401).json({ error: "Wrong PIN." }); }
-    if (!(who.band || who.admin || who.manager)) return res.status(403).json({ error: "This page is for the band. DJs use the KJ page." });
+    // the band, and every KJ-page login (DJ, manager, house, owner) can run the band line and the band's song list
+    if (!(who.band || who.admin || who.manager || who.role === "dj")) return res.status(403).json({ error: "Wrong PIN." });
     req.kj = who; next();
   } catch (e) { console.error(e); res.status(500).json({ error: "Something went wrong. Try again." }); }
 }
@@ -1443,6 +1444,11 @@ app.post("/api/band/:id/:action", bandAuth, wrap(async (req, res) => {
     const r = q[i];
     if (act === "remove") { q.splice(i, 1); return {}; }
     if (act === "last") { if (r.status === "up") return { err: "They're up now." }; q.splice(i, 1); q.push(r); return {}; }
+    if (act === "edit") {   // KJ or band fixes a singer's name or song (any song: the KJ may need to)
+      if (req.body.name !== undefined) { const n = cleanName(req.body.name, 30); if (!n) return { err: "Enter a name." }; r.name = n; }
+      if (req.body.song !== undefined) { const sg = cleanName(req.body.song, 80); if (!sg) return { err: "Enter a song." }; r.song = sg; r.artist = cleanName(req.body.artist, 60); }
+      return {};
+    }
     if (act === "now") { const now = new Date().toISOString(); q.forEach(x => { if (x.status === "up") { x.status = "done"; x.done_at = now; } }); r.status = "up"; q.splice(i, 1); const j = q.findIndex(x => x.status !== "done"); q.splice(j < 0 ? q.length : j, 0, r); return { up: r }; }
     return { err: "Unknown action." };
   });

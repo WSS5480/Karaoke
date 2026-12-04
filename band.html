@@ -56,7 +56,7 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
   </form>
 
   <div id="app" hidden>
-    <div class="row" style="justify-content:space-between"><div><h1>🎸 <span id="bandTitle">Band karaoke</span></h1><p class="sub" id="meLine"></p></div><button id="out" style="flex:0 0 auto">Sign out</button></div>
+    <div class="row" style="justify-content:space-between"><div><h1>🎸 <span id="bandTitle">Band karaoke</span></h1><p class="sub" id="meLine"></p></div><div style="flex:0 0 auto;display:flex;gap:6px"><a id="backKj" href="/kj" hidden style="display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid #3a2a4a;color:var(--ink);text-decoration:none;font-weight:700">← KJ page</a><button id="out">Sign out</button></div></div>
 
     <section class="band" aria-labelledby="nightH">
       <h2 id="nightH">Tonight</h2>
@@ -94,14 +94,15 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
   const $ = id => document.getElementById(id);
   const sg = k => { try { return sessionStorage.getItem(k) || ""; } catch (e) { return ""; } };
   const ss = (k, v) => { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) {} };
-  let PIN = sg("band_pin"), S = null, timer = null;
+  let PIN = sg("band_pin") || sg("kj_pin"), S = null, timer = null;   // opened from the KJ page: same PIN, no second sign-in
   async function api(path, body){
     const r = await fetch(path, { method: body ? "POST" : "GET", cache: "no-store", headers: Object.assign({ "x-kj-pin": PIN }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(j.error || "Something went wrong. Try again."); e.status = r.status; throw e; } return j;
   }
   const esc = s => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   function paint(){
-    const n = S.night; $("bandTitle").textContent = n.name || "Band karaoke"; $("meLine").textContent = "Signed in as " + S.me.name;
+    const n = S.night; $("bandTitle").textContent = n.name || "Band karaoke"; $("meLine").textContent = "Signed in as " + S.me.name + (S.me.role !== "band" ? " (KJ)" : "");
+    $("backKj").hidden = S.me.role === "band";
     $("nightStatus").textContent = n.on ? "✅ Band karaoke is ON" + (n.start || n.end ? " · " + [n.start, n.end].filter(Boolean).join(" – ") : "") + ". Singers can sign up with you." : "⏳ Band karaoke is OFF. The KJ turns it on from the KJ page.";
     $("nightStatus").style.color = n.on ? "#7fe0a4" : "var(--ink2)";
     $("djLine").textContent = S.djPaused ? "⏸ The DJ is paused for the band." : "The DJ line is running. The KJ pauses it for your set.";
@@ -113,6 +114,7 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
       const a = document.createElement("div"); a.className = "acts";
       const b = (txt, cls, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = txt; if (cls) x.className = cls; x.addEventListener("click", fn); a.appendChild(x); return x; };
       if (r.status !== "up") { b("🎤 Sing now", "", () => act(r.id, "now")); b("Move to end", "", () => act(r.id, "last")); }
+      b("✏️ Edit", "", () => editRow(r));
       const rm = b("Remove", "danger", () => { if (rm.dataset.armed !== "1") { rm.dataset.armed = "1"; rm.textContent = "Tap to confirm"; setTimeout(() => { rm.dataset.armed = ""; rm.textContent = "Remove"; }, 4000); return; } act(r.id, "remove"); });
       li.appendChild(a); ol.appendChild(li);
     });
@@ -124,6 +126,12 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
   async function load(){
     try { S = await api("/api/band/state"); paint(); }
     catch (e) { if (e.status === 401 || e.status === 403) { ss("band_pin"); PIN = ""; $("app").hidden = true; $("gate").hidden = false; $("gateErr").textContent = e.message; clearInterval(timer); } }
+  }
+  async function editRow(r){
+    const nm = prompt("Singer's name:", r.name); if (nm === null) return;
+    const sgv = prompt("Song (as the band plays it):", r.song); if (sgv === null) return;
+    const ar = prompt("Artist (optional):", r.artist || ""); if (ar === null) return;
+    $("lineErr").textContent = ""; try { await api("/api/band/" + r.id + "/edit", { name: nm.trim(), song: sgv.trim(), artist: ar.trim() }); load(); } catch (e) { $("lineErr").textContent = e.message; }
   }
   async function act(id, a){ $("lineErr").textContent = ""; try { await api("/api/band/" + id + "/" + a, {}); load(); } catch (e) { $("lineErr").textContent = e.message; } }
   $("next").addEventListener("click", async () => { $("lineErr").textContent = ""; $("next").disabled = true; try { await api("/api/band/next", {}); } catch (e) { $("lineErr").textContent = e.message; } load(); });
@@ -142,7 +150,7 @@ li .s{color:var(--ink2);overflow-wrap:anywhere}
       openEd(toText(j.songs), "Found <b>" + j.songs.length + "</b> songs. Fix anything it misread, then <b>Save list</b>. (Saving replaces your old list.)");
     } catch (e) { $("songErr").className = "err"; $("songErr").textContent = e.message; }
   });
-  $("out").addEventListener("click", () => { ss("band_pin"); location.reload(); });
+  $("out").addEventListener("click", () => { ss("band_pin"); if (S && S.me.role !== "band") { location.href = "/kj"; return; } location.reload(); });
   function start(){ $("gate").hidden = true; $("app").hidden = false; load(); clearInterval(timer); timer = setInterval(() => { if (!document.hidden && $("editor").hidden) load(); }, 4000); }
   $("gate").addEventListener("submit", async e => {
     e.preventDefault(); $("gateErr").textContent = ""; PIN = $("pin").value.replace(/\D/g, ""); if (!PIN) return;

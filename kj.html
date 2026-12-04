@@ -73,6 +73,7 @@ h2 span{font-family:var(--body);font-weight:500;letter-spacing:0;text-transform:
 .bandnight input{letter-spacing:0;text-transform:none;font-size:16px;text-align:left;width:100%;padding:10px;border-radius:10px;border:1px solid #3a2a4a;background:#0d110d;color:inherit;font:inherit}
 .bandnight #bnMore{display:flex;flex-direction:column;gap:8px}.bandnight #bnMore[hidden]{display:none}
 .bandnight #bnSave{min-height:42px;border-radius:999px;border:1px solid #c77dff;background:transparent;color:#c77dff;font:inherit;font-weight:800}
+.bandnight .bnopen{display:block;text-align:center;padding:11px 12px;border-radius:999px;background:#c77dff;color:#1a0626;font-weight:800;text-decoration:none}
 .bandnight .bnline{margin:0;font-size:13px;color:#b9a8c8}
 .bntog{width:56px;height:32px;border-radius:999px;background:#333;position:relative;border:0;flex:0 0 56px;cursor:pointer}
 .bntog:after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
@@ -235,6 +236,7 @@ li.locked .t b{color:#5fd36e!important}li.locked .t b::before{content:"🔒 ";}
       <button type="button" id="bnSave">Save band name and times</button>
     </div>
     <p class="bnline" id="bnLine"></p>
+    <a class="bnopen" id="bnOpen" href="/band">🎸 Band line &amp; songs: edit singers, songs and the band's list →</a>
   </section>
   <div class="install" id="installBar" hidden>
     <img src="/kj-icon-192.png" alt="">
@@ -760,6 +762,7 @@ function paintBandNight(n){
   if(document.activeElement !== $("bnName")) $("bnName").value = bnState.name || ""; if(document.activeElement !== $("bnStart")) $("bnStart").value = bnState.start || ""; if(document.activeElement !== $("bnEnd")) $("bnEnd").value = bnState.end || "";
   $("bnLine").textContent = on ? "Singers see “Sing with " + (bnState.name || "the band") + "”. " + (bnState.waiting || 0) + " in the band line · " + (bnState.songs || 0) + " songs on the band's list. The band runs its line at /band." : "Off. Flip the switch on band nights. The name and times above are remembered from last time; change them any time and tap Save.";
 }
+$("bnOpen").addEventListener("click", () => { try{ sessionStorage.setItem("band_pin", pin); }catch(e){} });   // same PIN on the band page, no second sign-in
 $("bnTog").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { on: !bnState.on }); paintBandNight({ ...bnState, ...j.night }); }catch(e){} });
 $("bnSave").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { name: $("bnName").value, start: $("bnStart").value, end: $("bnEnd").value }); paintBandNight({ ...bnState, ...j.night }); $("bnSave").textContent = "Saved ✓"; setTimeout(() => $("bnSave").textContent = "Save band name and times", 1800); }catch(e){} });
 function paintBand(on){ bandOn = !!on; const b = $("bandBar"); b.classList.toggle("on", bandOn); b.textContent = bandOn ? "⏸ PAUSED FOR BAND · tap to resume" : "⏸ Pause for band"; }
