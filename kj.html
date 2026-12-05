@@ -67,6 +67,7 @@ h2 span{font-family:var(--body);font-weight:500;letter-spacing:0;text-transform:
 .shoutbar .tk b{color:#ffc93c;font-weight:700}.shoutbar .tk .dj{color:var(--green-hi);font-weight:800}.shoutbar .tk .new{color:var(--ink-2);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 .shoutbar>button{position:relative;font-size:15px;padding:8px 12px;border-radius:10px;letter-spacing:0;text-transform:none;white-space:nowrap}
 .shoutbar>button .badge{position:absolute;top:-7px;right:-6px;background:#ff3d6e;color:#fff;font-size:12px;font-weight:800;border-radius:999px;min-width:20px;height:20px;line-height:20px;text-align:center;padding:0 5px}
+.bandnight.off{border:0;background:transparent;padding:0}
 .bandnight{margin:10px 0;border:1px solid #3a2a4a;border-radius:16px;padding:12px;background:#151017;display:flex;flex-direction:column;gap:8px}
 .bandnight.on{border-color:#c77dff;background:linear-gradient(160deg,#1e1229,#131713)}
 .bandnight .bnrow{display:flex;gap:8px;align-items:center;justify-content:space-between}.bandnight .bnrow input{flex:1;min-width:0}
@@ -84,6 +85,10 @@ h2 span{font-family:var(--body);font-weight:500;letter-spacing:0;text-transform:
 .bandnight .bnmsg{margin:0;font-size:13px;font-weight:700;color:#7fe0a4;min-height:0}.bandnight .bnmsg:empty{display:none}
 .bandnight .bnopen{display:block;text-align:center;padding:11px 12px;border-radius:999px;background:#c77dff;color:#1a0626;font-weight:800;text-decoration:none}
 .bandnight .bnline{margin:0;font-size:13px;color:#b9a8c8}
+.bandnight .bnon{width:100%;min-height:52px;border-radius:999px;border:2px solid #c77dff;background:transparent;color:#e7d4f7;font:inherit;font-weight:800;font-size:17px;cursor:pointer}
+.bandnight .bnon[hidden],.bandnight #bnBody[hidden]{display:none}
+.bandnight #bnBody{display:flex;flex-direction:column;gap:8px}
+.bandnight .bnrow .bnoff{flex:0 0 auto;min-height:36px;padding:6px 12px;font-size:13px;border-color:#5a3a7a;color:#b9a8c8}
 .bntog{width:56px;height:32px;border-radius:999px;background:#333;position:relative;border:0;flex:0 0 56px;cursor:pointer}
 .bntog:after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
 .bntog.on{background:#c77dff}.bntog.on:after{left:28px}
@@ -238,7 +243,9 @@ li.locked .t b{color:#5fd36e!important}li.locked .t b::before{content:"🔒 ";}
   </div>
   <!-- band karaoke: only the KJ page turns it on for the night; the band runs its own line at /band -->
   <section class="bandnight" id="bandNightCard" aria-labelledby="bnH">
-    <div class="bnrow"><b id="bnH">🎸 Band karaoke tonight</b><button type="button" class="bntog" id="bnTog" aria-pressed="false" aria-label="Band karaoke tonight"></button></div>
+    <button type="button" class="bnon" id="bnTog" aria-pressed="false">🎸 Turn on band karaoke</button>
+    <div id="bnBody" hidden>
+    <div class="bnrow"><b id="bnH">🎸 Band karaoke is ON</b><button type="button" class="bnoff" id="bnOff">Turn off band</button></div>
     <div class="bnsum" id="bnSum" hidden><b id="bnSumName"></b><span id="bnSumTime"></span></div>
     <div class="bnbtns" id="bnBtns" hidden>
       <button type="button" id="bnEditBtn">✏️ Edit band</button>
@@ -258,6 +265,7 @@ li.locked .t b{color:#5fd36e!important}li.locked .t b::before{content:"🔒 ";}
     <p class="bnmsg" id="bnMsg" role="status"></p>
     <p class="bnline" id="bnLine"></p>
     <a class="bnopen" id="bnOpen" href="/band">🎸 Band line &amp; songs →</a>
+    </div>
   </section>
   <div class="install" id="installBar" hidden>
     <img src="/kj-icon-192.png" alt="">
@@ -779,7 +787,7 @@ let bandOn = false;
 let bnState = { on: false }, bnDirty = false, bnEditing = false, bnAdding = false;   // bnDirty: name/times changed but not saved yet, so the refresh leaves them alone
 function paintBandNight(n){
   bnState = n || { on: false }; const on = !!bnState.on;
-  $("bnTog").classList.toggle("on", on); $("bnTog").setAttribute("aria-pressed", on);
+  $("bnTog").hidden = on; $("bnBody").hidden = !on; $("bandNightCard").classList.toggle("off", !on);   // off: just the one button; on: the band tools
   // once the band is set: a one-line summary + Edit band / Add singer; the editor opens only on Edit (or when nothing is set yet)
   const isSet = !!(bnState.name || bnState.start || bnState.end), editing = bnEditing || !isSet;
   $("bnSum").hidden = editing; $("bnBtns").hidden = editing; $("bnMore").hidden = !editing; $("bnCancel").hidden = !isSet;
@@ -790,7 +798,9 @@ function paintBandNight(n){
   $("bnLine").textContent = on ? (bnState.waiting || 0) + " in the band line · " + (bnState.songs || 0) + " songs on the band's list" : "Off. Flip the switch on band nights. The name and times above are remembered from last time; change them any time and tap Save.";
 }
 $("bnOpen").addEventListener("click", () => { try{ sessionStorage.setItem("band_pin", pin); }catch(e){} });   // same PIN on the band page, no second sign-in
-$("bnTog").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { on: !bnState.on }); paintBandNight({ ...bnState, ...j.night }); }catch(e){} });
+$("bnTog").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { on: true }); paintBandNight({ ...bnState, ...j.night }); }catch(e){} });
+$("bnOff").addEventListener("click", async () => { const b = $("bnOff"); if(b.dataset.armed !== "1"){ b.dataset.armed = "1"; b.textContent = "Tap again to turn off"; setTimeout(() => { b.dataset.armed = ""; b.textContent = "Turn off band"; }, 4000); return; }
+  b.dataset.armed = ""; b.textContent = "Turn off band"; try{ const j = await api("/api/kj/bandnight", { on: false }); bnEditing = false; bnAdding = false; paintBandNight({ ...bnState, ...j.night }); }catch(e){} });
 ["bnName", "bnStart", "bnEnd"].forEach(id => { $(id).addEventListener("input", () => bnDirty = true); $(id).addEventListener("change", () => bnDirty = true); });
 $("bnSave").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { name: $("bnName").value, start: $("bnStart").value, end: $("bnEnd").value }); bnDirty = false; bnEditing = false; paintBandNight({ ...bnState, ...j.night }); bnFlash("Saved. Singers see it now."); }catch(e){ bnFlash(e.message || "Couldn't save."); } });
 function bnFlash(t){ $("bnMsg").textContent = t; clearTimeout(bnFlash.t); bnFlash.t = setTimeout(() => $("bnMsg").textContent = "", 2500); }

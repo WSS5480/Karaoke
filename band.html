@@ -66,7 +66,7 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
       <h2 id="nightH">Tonight</h2>
       <p id="nightStatus" style="margin:0;font-weight:800;font-size:18px"></p>
       <div id="kjEdit" hidden>
-        <div class="sw" style="margin-top:4px"><span>Band karaoke tonight</span><button class="tog" id="tog" type="button" aria-label="Band karaoke tonight"></button></div>
+        <button class="go big" id="tog" type="button" style="margin-top:6px;width:100%">🎸 Turn on band karaoke</button>
         <button id="editNight" type="button" style="margin-top:8px;width:100%">✏️ Edit band name and times</button>
         <div id="kjFields">
         <input id="bandName" maxlength="40" placeholder="Band name (singers see this)" aria-label="Band name" style="margin-top:8px">
@@ -129,8 +129,8 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
     $("nightStatus").style.color = n.on ? "#7fe0a4" : "var(--ink2)";
     const kj = S.me.role !== "band"; $("kjEdit").hidden = !kj;
     const isSet = !!(n.name || n.start || n.end), ed = nightEditing || !isSet;   // once set: the summary + one Edit button
-    $("kjFields").hidden = !ed; $("editNight").hidden = ed; $("cancelNight").hidden = !isSet;
-    if (kj) { $("tog").classList.toggle("on", n.on); $("tog").setAttribute("aria-pressed", n.on); }
+    $("kjFields").hidden = !ed || !n.on; $("editNight").hidden = ed || !n.on; $("cancelNight").hidden = !isSet;   // off: just the turn-on button
+    if (kj) { $("tog").textContent = n.on ? "Turn off band karaoke" : "🎸 Turn on band karaoke"; $("tog").className = n.on ? "" : "go big"; $("tog").style.width = "100%"; }
     if (kj && !nightDirty) {
       if (document.activeElement !== $("bandName")) $("bandName").value = n.name;
       for (const [id, v] of [["start", n.start], ["end", n.end]]) { const el = $(id); if (document.activeElement === el) continue; if (v && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v)); el.value = v || ""; } }
@@ -191,7 +191,9 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
   });
   $("editNight").addEventListener("click", () => { nightEditing = true; nightDirty = false; paint(); $("bandName").focus(); });
   $("cancelNight").addEventListener("click", () => { nightEditing = false; nightDirty = false; paint(); });
-  $("tog").addEventListener("click", async () => { $("nightErr").textContent = ""; try { await api("/api/band/night", { on: !S.night.on }); load(); } catch (e) { $("nightErr").textContent = e.message; } });
+  $("tog").addEventListener("click", async () => {
+    const b = $("tog"); if (S.night.on && b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tap again to turn off"; setTimeout(() => { b.dataset.armed = ""; paint(); }, 4000); return; }
+    b.dataset.armed = ""; $("nightErr").textContent = ""; try { await api("/api/band/night", { on: !S.night.on }); load(); } catch (e) { $("nightErr").textContent = e.message; } });
   $("saveNight").addEventListener("click", async () => { $("nightErr").className = "err"; $("nightErr").textContent = ""; try { await api("/api/band/night", { name: $("bandName").value, start: $("start").value, end: $("end").value }); nightDirty = false; nightEditing = false; $("nightErr").className = "ok"; $("nightErr").textContent = "Saved. Singers see it now."; setTimeout(() => $("nightErr").textContent = "", 2500); load(); } catch (e) { $("nightErr").textContent = e.message; } });
   $("out").addEventListener("click", () => { ss("band_pin"); if (S && S.me.role !== "band") { location.href = "/kj"; return; } location.reload(); });
   function start(){ $("gate").hidden = true; $("app").hidden = false; load(); clearInterval(timer); timer = setInterval(() => { if (!document.hidden && $("editor").hidden) load(); }, 4000); }
