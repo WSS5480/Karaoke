@@ -23,7 +23,9 @@ body{display:flex;flex-direction:column;height:100dvh}
 .tabs button{font:inherit;font-weight:700;font-size:14px;padding:8px 13px;border-radius:999px;border:1px solid #2f4a38;background:transparent;color:var(--ink);cursor:pointer}
 .tabs button[aria-selected="true"]{background:var(--green);border-color:var(--green);color:#041206;font-weight:800}
 .tabs .out{margin-left:auto;color:var(--mute)}
-iframe{flex:1;width:100%;border:0;background:var(--bg)}
+#views{flex:1;position:relative;display:flex;flex-direction:column}#views[hidden]{display:none}
+#views iframe{flex:1;width:100%;border:0;background:var(--bg)}#views iframe[hidden]{display:none}
+#loadbar{position:absolute;left:0;right:0;top:0;padding:10px;text-align:center;font-weight:700;background:rgba(0,0,0,.75);color:#9fe3a8;z-index:2}#loadbar[hidden]{display:none}
 .gate{max-width:420px;margin:40px auto;padding:0 16px;text-align:center}
 .gate img{width:120px;height:120px;object-fit:contain}
 .gate h1{margin:10px 0 4px;font-size:28px}
@@ -55,7 +57,7 @@ iframe{flex:1;width:100%;border:0;background:var(--bg)}
 </form>
 
 <div class="tabs" id="tabs" role="tablist" aria-label="Owner sections" hidden></div>
-<iframe id="view" title="Owner section" hidden></iframe>
+<div id="views" hidden><div id="loadbar" hidden>Loading…</div></div>
 
 <script>
 (function(){
@@ -85,7 +87,7 @@ iframe{flex:1;width:100%;border:0;background:var(--bg)}
   function open(pin){
     ["kj_pin", "watch_pin", "bar_pin", "dive_staff_pin", "dive_menu_pin", "dive_owner_pin"].forEach(k => ss(k, pin));
     lg("dive_role", "owner");
-    $("gate").hidden = true; $("tabs").hidden = false; $("view").hidden = false;
+    $("gate").hidden = true; $("tabs").hidden = false; $("views").hidden = false;
     const t = $("tabs"); t.textContent = "";
     TABS.forEach(([id, label, src]) => { const b = document.createElement("button"); b.type = "button"; b.role = "tab"; b.textContent = label; b.dataset.id = id; b.addEventListener("click", () => show(id)); t.appendChild(b); });
     const out = document.createElement("button"); out.type = "button"; out.className = "out"; out.textContent = "Sign out";
@@ -97,7 +99,13 @@ iframe{flex:1;width:100%;border:0;background:var(--bg)}
   function show(id){
     const tab = TABS.find(x => x[0] === id) || TABS[0];
     document.querySelectorAll("#tabs [role=tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.id === tab[0]));
-    if ($("view").dataset.src !== tab[2]) { $("view").dataset.src = tab[2]; $("view").src = tab[2]; }
+    // one frame per tab, kept loaded: first open loads it (with a Loading bar right away), going back is instant
+    let f = document.querySelector('#views iframe[data-id="' + tab[0] + '"]');
+    if (!f) { f = document.createElement("iframe"); f.dataset.id = tab[0]; f.title = tab[1];
+      $("loadbar").hidden = false; f.addEventListener("load", () => { if (!f.hidden) $("loadbar").hidden = true; f.dataset.ready = "1"; });
+      f.src = tab[2]; $("views").appendChild(f); }
+    else $("loadbar").hidden = f.dataset.ready === "1";
+    document.querySelectorAll("#views iframe").forEach(x => { x.hidden = x !== f; });
     lg("dive_owner_tab", tab[0]); history.replaceState(null, "", "#" + tab[0]);
   }
   $("gate").addEventListener("submit", async e => {

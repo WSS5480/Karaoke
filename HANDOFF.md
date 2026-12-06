@@ -22,6 +22,7 @@ Start here if you are a new AI session picking this up. Update this file in the 
 - Local test: `PORT=4012 node server.js` (in-memory; `KJ_PIN=1111 GEOFENCE=off` for scripted tests), Playwright via `NODE_PATH=$(npm root -g)`. Kill with `fuser -k 4012/tcp`.
 
 ## Change log (newest first)
+- 2026-12-05 Owner/Manager tabs: one iframe per tab, created on first tap and kept loaded (hidden when not active), so going back to a tab is instant (~60ms vs a full page reload each tap); a "Loading…" bar shows right away on a tab's first open. Note: Settings tab (/setup) redirects to /kj for The Dive (pre-existing).
 - 2026-12-04 Band card: the slider is gone. Off = one button "🎸 Turn on band karaoke" and nothing else; On = "Band karaoke is ON" + small "Turn off band" (two taps) + summary / Edit band / Add singer / Band line. Band page (KJ logins) uses the same button; edit fields hide when off.
 - 2026-12-03 Band card consolidated: once the band is set, the KJ card shows a one-line summary (name · times) with ✏️ Edit band and ➕ Add singer (inline add, song list autocomplete, artist fills in) plus 🎸 Band line & songs; the editor opens only on Edit or when nothing is set. Band page collapses the KJ editor the same way. KJ state includes bandNight.songList.
 - 2026-12-03 Band page "➕ Add a singer" (KJ logins and the band): name + song (pick from the band's list or type any) + artist; POST /api/band/add, row device `kjband-<id>` (no phone, no alerts).
