@@ -410,6 +410,10 @@ li.locked .t b{color:#5fd36e!important}li.locked .t b::before{content:"🔒 ";}
         <button class="danger" id="nnYes">Clear it</button>
         <button id="nnNo">Keep it</button>
       </div>
+      <div class="confirm" id="nnUndoBox" hidden>
+        <span id="nnUndoTxt">New night started.</span>
+        <button id="nnUndo">↩ Undo</button>
+      </div>
     </section>
 
     <section class="card" id="hostsCard" hidden>
@@ -818,7 +822,7 @@ function paintBand(on){ bandOn = !!on; const b = $("bandBar"); b.classList.toggl
 $("bandBar").addEventListener("click", async () => { const want = !bandOn; paintBand(want); try{ const j = await api("/api/kj/bandpause", { on: want }); paintBand(j.band); }catch(e){ paintBand(!want); } });
 function render(){
   if(state && state.me && !state.me.admin && (!state.me.own || !state.me.agreed)) showForcePin();
-  paintMe(); paintBiz(); try{ paintShouts(state.shouts || []); paintBand(state.band); paintBandNight(state.bandNight); }catch(e){}
+  paintMe(); paintBiz(); try{ paintShouts(state.shouts || []); paintBand(state.band); paintBandNight(state.bandNight); paintNnUndo(state.nnUndo); }catch(e){}
   const up = state.queue.find(r => r.status === "up"), waiting = state.queue.filter(r => r.status === "queued");
   const now = $("now"); now.innerHTML = "";
   if(up){ now.textContent = up.name; const s = document.createElement("small"); s.textContent = up.song + (up.artist ? " – " + up.artist : ""); now.appendChild(s);
@@ -976,6 +980,8 @@ $("togglePhotoReview").addEventListener("click", () => act("/api/kj-photoreview"
 $("newNight").addEventListener("click", () => $("nnConfirm").hidden = false);
 $("nnNo").addEventListener("click", () => $("nnConfirm").hidden = true);
 $("nnYes").addEventListener("click", () => { $("nnConfirm").hidden = true; act("/api/kj-newnight"); });
+$("nnUndo").addEventListener("click", async () => { try{ const j = await api("/api/kj-newnight-undo", {}); $("err").textContent = "Undone: " + j.restored + " sign-ups put back."; errUntil = Date.now() + 6000; }catch(e){ if(e.message !== "pin"){ $("err").textContent = e.message; errUntil = Date.now() + 6000; } } load(); });
+function paintNnUndo(u){ $("nnUndoBox").hidden = !u; if(u){ const t = new Date(u.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); $("nnUndoTxt").textContent = "New night started at " + t + " (" + u.n + " cleared). Tapped by accident?"; } }
 /* ---------- install as an app ---------- */
 if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 (function(){

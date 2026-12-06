@@ -351,6 +351,7 @@ if (DB_OK) {
     async setPos(id, p) { await Q(`UPDATE signups SET position=$2 WHERE id=$1 AND tenant=$3`, [id, p, T()]); },
     async get(id) { return (await Q(`SELECT * FROM signups WHERE id=$1 AND tenant=$2`, [id, T()])).rows[0]; },
     async newNight() { await Q(`UPDATE signups SET status='archived' WHERE tenant=$1 AND status IN ('up','queued','done')`, [T()]); },
+    async unarchive(id, st) { await Q(`UPDATE signups SET status=$2 WHERE id=$1 AND tenant=$3 AND status='archived'`, [id, st, T()]); },
     async allSignups() { return (await Q(`SELECT id, name, song, artist, device, status, position, created_at, done_at, likes FROM signups WHERE tenant=$1 ORDER BY created_at`, [T()])).rows; },
     async everCounts() { const r = (await Q(`SELECT count(*)::int AS n, count(DISTINCT device) FILTER (WHERE device NOT LIKE 'kj-%')::int AS phones, count(*) FILTER (WHERE device LIKE 'kj-%')::int AS dj FROM signups WHERE tenant=$1`, [T()])).rows[0]; return { signups: r.n, phones: r.phones, dj: r.dj }; },
     async getSetting(k) { const r = (await Q(`SELECT value FROM settings WHERE key=$1`, [SK(k)])).rows[0]; return r ? r.value : null; },
@@ -402,6 +403,7 @@ if (DB_OK) {
     async setPos(id, p) { const r = rows.find(x => x.id === id && mine(x)); if (r) r.position = p; },
     async get(id) { return rows.find(x => x.id === id && mine(x)); },
     async newNight() { rows.forEach(r => { if (mine(r) && r.status !== "removed") r.status = "archived"; }); },
+    async unarchive(id, st) { const r = rows.find(x => x.id === id && mine(x)); if (r && r.status === "archived") r.status = st; },
     async allSignups() { return rows.filter(mine).slice().sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))); },
     async everCounts() { const m = rows.filter(mine); return { signups: m.length, phones: new Set(m.filter(r => !String(r.device).startsWith("kj-")).map(r => r.device)).size, dj: m.filter(r => String(r.device).startsWith("kj-")).length }; },
     async getSetting(k) { return settings[SK(k)] ?? null; },
@@ -1159,6 +1161,7 @@ async function nightlyClose() {
     const ds = await djSession();
     if (ds) await endDj(ds.name, "The night closed at 4 AM.", "closed at 4 AM (nightly shutdown)");
     const left = (await db.active()).length;
+    await db.setSetting("newnight_undo", "");
     await db.newNight();
     await db.setSetting("paused", "off");
     if ((await db.getSetting("open")) !== "no") { await db.setSetting("open", "no"); await db.setSetting("auto_closed", c.date); }
@@ -1518,7 +1521,8 @@ app.post("/api/kj/promos/remove", wrap(async (req, res) => {
 }));
 app.get("/api/kj/state", wrap(async (req, res) => {
   const djNow = await djSession();
-  res.json({ bandNight: { ...(await bandNight()), waiting: (await bandQ()).filter(r => r.status === "queued").length, songs: (await bandSongs()).list.length, songList: (await bandSongs()).list }, shouts: liveShouts(await getShouts(), true), lastSong: await lastSongEnd().catch(() => null), myPhone: req.kj.admin ? maskPhone(await recoveryPhone("house")) : maskPhone(((await getHosts()).find(h => h.name === req.kj.name) || {}).phone || ""), undo: (await nextUndo()).length, bumps: await bumpsFor(req.kj), bumpOn: await bumpOn(), bumpPrice: seesBumps(req.kj) ? await bumpPrice() : null, signups: (req.kj.admin || req.kj.manager) ? await signupStats() : null, phones: (req.kj.admin || req.kj.manager) ? await phoneStats() : null, maskLine: (await db.getSetting("mask_line")) !== "off", me: req.kj, tempPin: req.kj.admin ? TEMP_PIN : "", hostTermsV: HOST_TERMS_V, lyrics: (await db.getSetting("lyrics")) !== "off", djOn: djNow ? djNow.name : null, multi: (await db.getSetting("multi")) === "on", open: (await db.getSetting("open")) !== "no", geofence: geofenceActive(await db.getSetting("geofence")), hasSpot: TEN().lat != null && TEN().lat !== "", tenant: tenantPublic(TEN()), plan: planSummary(TEN()), hostLimit: TEN().house ? null : HOST_LIMIT, pause: await pauseState(), band: await bandPauseOn(), phoneSignin: await authOn(), twilioReady: TW_READY, photoReview: await photoReview(), queue: await (async () => { const l = await db.active(), paid = await paidIds(), ns = await noSongs(), rp = await repeatsFor(l), rOk = await idSet("repeat_ok"), rAsk = await idSet("repeat_ask"), man = new Set((await getBumps()).filter(b => b.status === "approved" && b.manual).map(b => b.sid)); return (await withPhotosKJ(l.map(kjRow), l)).map(r => ({ ...r, ...(paid.has(r.id) ? { paid: true } : {}), ...(man.has(r.id) ? { djLock: true } : {}), ...(ns.has(r.id) ? { nosong: true } : {}), ...(rAsk.has(r.id) && ns.has(r.id) ? { repeatAsk: true } : rp.has(r.id) && !rOk.has(r.id) && r.status === "queued" ? { repeat: rp.get(r.id) } : {}) })); })(), done: (await tonightDone()).map(kjRow) });
+  const nnU = await nnUndoInfo();
+  res.json({ nnUndo: nnU ? { at: nnU.at, n: nnU.rows.length } : null, bandNight: { ...(await bandNight()), waiting: (await bandQ()).filter(r => r.status === "queued").length, songs: (await bandSongs()).list.length, songList: (await bandSongs()).list }, shouts: liveShouts(await getShouts(), true), lastSong: await lastSongEnd().catch(() => null), myPhone: req.kj.admin ? maskPhone(await recoveryPhone("house")) : maskPhone(((await getHosts()).find(h => h.name === req.kj.name) || {}).phone || ""), undo: (await nextUndo()).length, bumps: await bumpsFor(req.kj), bumpOn: await bumpOn(), bumpPrice: seesBumps(req.kj) ? await bumpPrice() : null, signups: (req.kj.admin || req.kj.manager) ? await signupStats() : null, phones: (req.kj.admin || req.kj.manager) ? await phoneStats() : null, maskLine: (await db.getSetting("mask_line")) !== "off", me: req.kj, tempPin: req.kj.admin ? TEMP_PIN : "", hostTermsV: HOST_TERMS_V, lyrics: (await db.getSetting("lyrics")) !== "off", djOn: djNow ? djNow.name : null, multi: (await db.getSetting("multi")) === "on", open: (await db.getSetting("open")) !== "no", geofence: geofenceActive(await db.getSetting("geofence")), hasSpot: TEN().lat != null && TEN().lat !== "", tenant: tenantPublic(TEN()), plan: planSummary(TEN()), hostLimit: TEN().house ? null : HOST_LIMIT, pause: await pauseState(), band: await bandPauseOn(), phoneSignin: await authOn(), twilioReady: TW_READY, photoReview: await photoReview(), queue: await (async () => { const l = await db.active(), paid = await paidIds(), ns = await noSongs(), rp = await repeatsFor(l), rOk = await idSet("repeat_ok"), rAsk = await idSet("repeat_ask"), man = new Set((await getBumps()).filter(b => b.status === "approved" && b.manual).map(b => b.sid)); return (await withPhotosKJ(l.map(kjRow), l)).map(r => ({ ...r, ...(paid.has(r.id) ? { paid: true } : {}), ...(man.has(r.id) ? { djLock: true } : {}), ...(ns.has(r.id) ? { nosong: true } : {}), ...(rAsk.has(r.id) && ns.has(r.id) ? { repeatAsk: true } : rp.has(r.id) && !rOk.has(r.id) && r.status === "queued" ? { repeat: rp.get(r.id) } : {}) })); })(), done: (await tonightDone()).map(kjRow) });
 }));
 // everything we know about the singer on this row: past songs, nights, ratings, posts
 app.post("/api/kj/photo/:id/remove", wrap(async (req, res) => {
@@ -2648,8 +2652,21 @@ app.post("/api/kj-pause", kjAuth, auditKj, wrap(async (req, res) => {
   await db.setSetting("paused", m === 0 ? "off" : m > 0 ? String(Date.now() + Math.min(m, 240) * 60000) : "on");
   res.json({ ok: true });
 }));
+// Start a new night remembers exactly who it cleared, so an accidental tap can be undone (for 6 hours, or until the 4 AM shutdown)
+const NN_UNDO_MS = 6 * 3600000;
+async function nnUndoInfo(){ try { const u = JSON.parse((await db.getSetting("newnight_undo")) || "null"); return u && Date.now() - u.at < NN_UNDO_MS && u.rows.length ? u : null; } catch(e){ return null; } }
 app.post("/api/kj-newnight", kjAuth, auditKj, wrap(async (req, res) => {
-  await db.newNight(); res.json({ ok: true });
+  const keep = (await db.allSignups()).filter(r => ["up", "queued", "done"].includes(r.status)).map(r => ({ id: r.id, s: r.status }));
+  await db.setSetting("newnight_undo", JSON.stringify({ at: Date.now(), rows: keep }));
+  await db.newNight(); res.json({ ok: true, undo: keep.length });
+}));
+app.post("/api/kj-newnight-undo", kjAuth, wrap(async (req, res) => {
+  const u = await nnUndoInfo(); if (!u) return res.status(400).json({ error: "Nothing to undo. Undo works for 6 hours after Start a new night." });
+  const upNow = (await db.active()).some(r => r.status === "up");          // never put two people on stage
+  for (const r of u.rows) await db.unarchive(r.id, r.s === "up" && upNow ? "queued" : r.s);
+  await db.setSetting("newnight_undo", "");
+  audit((req.kj && req.kj.name) || "KJ", "kj", "Undid Start a new night: " + u.rows.length + " sign-ups put back");
+  res.json({ ok: true, restored: u.rows.length });
 }));
 
 /* ---------- QR code ---------- */
