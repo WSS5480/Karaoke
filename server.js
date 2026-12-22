@@ -1073,7 +1073,7 @@ async function whoIs(pin, name) {
 const pinTries = new Map();
 // Wrong-PIN lockout key. Render is behind Cloudflare, which overwrites CF-Connecting-IP with the real phone address (a phone can't fake it);
 // req.ip with "trust proxy: true" takes the left-most X-Forwarded-For, which the phone CAN fake to dodge the lockout.
-function tryKey(req) { const cf = String(req.headers["cf-connecting-ip"] || "").trim(); return cf || req.socket.remoteAddress || req.ip; }
+function tryKey(req) { const cf = String(req.headers["cf-connecting-ip"] || "").trim(); return cf || req.ip; }   // no CF header: same as before (never lump every phone together)
 async function kjAuth(req, res, next) {
   try {
     const t = Date.now(), l = (pinTries.get(tryKey(req)) || []).filter(x => t - x < 600000);
