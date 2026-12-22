@@ -2576,7 +2576,7 @@ $("singModal").addEventListener("click", e => { if(e.target.id === "singModal") 
 window.diveRefresh = () => Promise.all([refresh(), typeof loadMe === "function" ? loadMe() : null].map(x => Promise.resolve(x).catch(() => {})));
 async function refresh(){
   try{ const inApp = (matchMedia("(display-mode: standalone)").matches || navigator.standalone) ? 1 : 0;
-    const r = await fetch("/api/queue?g=1&app=" + inApp, { cache: "no-store" }); const qj = await r.json(); render(qj); try{ paintBand(qj.band, qj); }catch(e){} }catch(e){}
+    const r = await fetch("/api/queue?g=1&app=" + inApp, { cache: "no-store" }); const qj = await r.json(); render(qj); try{ paintBand(qj.bandKaraoke, qj); }catch(e){} }catch(e){}
   loadMine();
 }
 try{ const n = localStorage.getItem("dive_name"); if(n) $("name").value = n; }catch(e){}

@@ -22,6 +22,7 @@ Start here if you are a new AI session picking this up. Update this file in the 
 - Local test: `PORT=4012 node server.js` (in-memory; `KJ_PIN=1111 GEOFENCE=off` for scripted tests), Playwright via `NODE_PATH=$(npm root -g)`. Kill with `fuser -k 4012/tcp`.
 
 ## Change log (newest first)
+- 2026-12-21 BUG FIX: /api/queue had two `band` keys (KJ Pause-for-band boolean + band-karaoke object added with band night); the object won, so singer app, TV and website showed "Paused for the band"/"Band break"/"Live band" all the time. Band-karaoke object is now `bandKaraoke` (index.html paintBand reads it); `band` is only the KJ pause again. Rule: never reuse a response key name.
 - 2026-12-21 Singer line: ❤️ and Lyrics buttons moved to their own row under the name (#queue li .acts), so the on-stage row and your own row no longer squeeze the name/song to a few letters wide.
 - 2026-12-05 Undo for Start a new night: /api/kj-newnight saves the cleared rows (id + status) in setting newnight_undo; KJ page shows "New night started at X (n cleared). Tapped by accident? ↩ Undo" for 6 hours; POST /api/kj-newnight-undo un-archives exactly those rows (an old 'up' comes back as queued if someone is already up), audited. The 4 AM shutdown clears the undo.
 - 2026-12-05 Owner/Manager tabs: one iframe per tab, created on first tap and kept loaded (hidden when not active), so going back to a tab is instant (~60ms vs a full page reload each tap); a "Loading…" bar shows right away on a tab's first open. Note: Settings tab (/setup) redirects to /kj for The Dive (pre-existing).
