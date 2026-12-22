@@ -960,9 +960,9 @@ app.post("/api/photo", wrap(async (req, res) => {
   const dev = device(req, res), d = owner(req, res);
   if (!(await termsOk(dev))) return res.status(428).json({ error: "terms", message: "Please read and agree to the Terms first." });
   if (await photoLocked(d)) return res.status(403).json({ error: "Photos are turned off for you right now. Ask the host. / Fotos desactivadas, pregunta al host." });
-  const now = Date.now(), l = (photoTries.get(req.ip) || []).filter(x => now - x < 600000);
+  const now = Date.now(), l = (photoTries.get(tryKey(req)) || []).filter(x => now - x < 600000);
   if (l.length >= 15) return res.status(429).json({ error: "Too many photo changes. Try again later." });
-  l.push(now); photoTries.set(req.ip, l);
+  l.push(now); photoTries.set(tryKey(req), l);
   const m = PHOTO_RE.exec(String(req.body.data || ""));
   if (!m) return res.status(400).json({ error: "That picture didn't work. Try another one." });
   const buf = Buffer.from(m[2], "base64"), jpg = buf[0] === 0xff && buf[1] === 0xd8, png = buf[0] === 0x89 && buf[1] === 0x50, webp = buf.slice(0, 4).toString() === "RIFF" && buf.slice(8, 12).toString() === "WEBP";
@@ -1071,9 +1071,12 @@ async function whoIs(pin, name) {
   return { name: h.name, admin: false, own: h.own === true, agreed: h.agreed === HOST_TERMS_V, role: "dj", manager: false };
 }
 const pinTries = new Map();
+// Wrong-PIN lockout key. Render is behind Cloudflare, which overwrites CF-Connecting-IP with the real phone address (a phone can't fake it);
+// req.ip with "trust proxy: true" takes the left-most X-Forwarded-For, which the phone CAN fake to dodge the lockout.
+function tryKey(req) { const cf = String(req.headers["cf-connecting-ip"] || "").trim(); return cf || req.socket.remoteAddress || req.ip; }
 async function kjAuth(req, res, next) {
   try {
-    const t = Date.now(), l = (pinTries.get(req.ip) || []).filter(x => t - x < 600000);
+    const t = Date.now(), l = (pinTries.get(tryKey(req)) || []).filter(x => t - x < 600000);
     if (l.length >= 20) return res.status(429).json({ error: "Too many wrong PINs. Wait 10 minutes." });
     // Analytics also opens with the owner list PIN (app owner) or the Bar Owner PIN: view only, never host controls
     if (req.method === "GET" && /^\/api\/kj\/(stats|singers|singer-stats|singer-record)(\?|\/|$)/.test(req.originalUrl)) {
@@ -1084,7 +1087,7 @@ async function kjAuth(req, res, next) {
     let nm = ""; try{ nm = decodeURIComponent(String(req.headers["x-kj-name"] || "")); }catch(e){}
     const who = await whoIs(String(req.headers["x-kj-pin"] || ""), nm);
     if (who && who.pick) return res.status(409).json({ error: "Tap your name.", pickName: true, names: who.pick });
-    if (!who) { l.push(t); pinTries.set(req.ip, l); return res.status(401).json({ error: "Wrong PIN." }); }
+    if (!who) { if (String(req.headers["x-kj-pin"] || "")) { l.push(t); pinTries.set(tryKey(req), l); } return res.status(401).json({ error: "Wrong PIN." }); }
     if (who.role === "band") return res.status(403).json({ error: "Band logins use the band page: " + (BASE() || "") + "/band" });
     if (who.role === "dj") { const bad = await djGate(req, who); if (bad) return res.status(bad.status).json(bad.body); }
     // DJ and staff logins start with a PIN the owner made; they must set their own before doing anything else
@@ -1386,14 +1389,20 @@ app.post("/api/band/cancel", wrap(async (req, res) => {
 // band page login: a Band login, or a manager, house PIN or the owner
 async function bandAuth(req, res, next) {
   try {
-    const t = Date.now(), l = (pinTries.get(req.ip) || []).filter(x => t - x < 600000);
+    const t = Date.now(), l = (pinTries.get(tryKey(req)) || []).filter(x => t - x < 600000);
     if (l.length >= 20) return res.status(429).json({ error: "Too many wrong PINs. Wait 10 minutes." });
     let nm = ""; try { nm = decodeURIComponent(String(req.headers["x-kj-name"] || "")); } catch (e) {}
     const who = await whoIs(String(req.headers["x-kj-pin"] || ""), nm);
     if (who && who.pick) return res.status(409).json({ error: "Tap your name.", pickName: true, names: who.pick });
-    if (!who) { l.push(t); pinTries.set(req.ip, l); return res.status(401).json({ error: "Wrong PIN." }); }
+    if (!who) { if (String(req.headers["x-kj-pin"] || "")) { l.push(t); pinTries.set(tryKey(req), l); } return res.status(401).json({ error: "Wrong PIN." }); }
     // the band, and every KJ-page login (DJ, manager, house, owner) can run the band line and the band's song list
     if (!(who.band || who.admin || who.manager || who.role === "dj")) return res.status(403).json({ error: "Wrong PIN." });
+    // a DJ runs the band line only while they're the DJ signed in on the KJ page tonight, with their own PIN and the terms agreed
+    if (who.role === "dj") {
+      const ds = await djSession();
+      if (!ds || ds.name !== who.name) return res.status(403).json({ error: "Sign in as tonight's DJ on the KJ page first." });
+      if (!who.own || !who.agreed) return res.status(403).json({ error: "Set your own PIN on the KJ page first." });
+    }
     req.kj = who; next();
   } catch (e) { console.error(e); res.status(500).json({ error: "Something went wrong. Try again." }); }
 }
@@ -1401,9 +1410,11 @@ app.get("/api/band/state", bandAuth, wrap(async (req, res) => {
   res.json({ me: { name: req.kj.name, role: req.kj.role }, night: await bandNight(), songs: await bandSongs(), line: (await bandQ()).filter(r => r.status !== "done").map(r => ({ id: r.id, name: r.name, song: r.song, artist: r.artist, status: r.status })), sung: (await bandQ()).filter(r => r.status === "done").length, djPaused: await bandPauseOn() });
 }));
 // only the KJ page (DJ, manager, house, owner) turns band karaoke on or off for the night (Steve 2026-12-01); the band page only shows it
+// "21:30" -> "9:30 PM"; anything already in 12-hour form passes through
+function to12(t) { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || "").trim()); if (!m) return t; const h = Number(m[1]) % 24; return (h % 12 || 12) + ":" + m[2] + (h < 12 ? " AM" : " PM"); }
 async function setBandNight(req, res) {
   const b = req.body || {}, cur = await bandNight();
-  const v = { on: b.on === undefined ? cur.on : !!b.on, name: b.name === undefined ? cur.name : clean(b.name, 40), start: b.start === undefined ? cur.start : clean(b.start, 12), end: b.end === undefined ? cur.end : clean(b.end, 12) };
+  const v = { on: b.on === undefined ? cur.on : !!b.on, name: b.name === undefined ? cur.name : clean(b.name, 40), start: b.start === undefined ? cur.start : to12(clean(b.start, 12)), end: b.end === undefined ? cur.end : to12(clean(b.end, 12)) };
   await db.setSetting("bandnight:" + barDay().date, JSON.stringify(v)); await db.setSetting("bandlast", JSON.stringify({ name: v.name, start: v.start, end: v.end })); audit(req.kj.name, req.kj.role, "Band karaoke " + (v.on ? "on" : "off") + (v.name ? " (" + v.name + ")" : "")); res.json({ ok: true, night: v });
 }
 app.post("/api/kj/bandnight", wrap(setBandNight));
@@ -1447,8 +1458,8 @@ app.post("/api/band/next", bandAuth, wrap(async (req, res) => {
     const nx = q.find(r => r.status === "queued"); if (nx) nx.status = "up";
     return { up: nx || null, next: q.find(r => r.status === "queued") || null };
   });
-  if (out.up) pushTo({ id: "band" + out.up.id, device: out.up.device }, "band-up", "🎸 You're up with the band!", "Head to the stage: “" + out.up.song + "”").catch(() => {});
-  if (out.next) pushTo({ id: "band" + out.next.id, device: out.next.device }, "band-next", "🎸 You're next with the band", "Get ready near the stage: “" + out.next.song + "”").catch(() => {});
+  if (out.up) pushTo({ id: "band" + barDay().date + ":" + out.up.id, device: out.up.device }, "band-up", "🎸 You're up with the band!", "Head to the stage: “" + out.up.song + "”").catch(() => {});
+  if (out.next) pushTo({ id: "band" + barDay().date + ":" + out.next.id, device: out.next.device }, "band-next", "🎸 You're next with the band", "Get ready near the stage: “" + out.next.song + "”").catch(() => {});
   res.json({ ok: true });
 }));
 app.post("/api/band/:id/:action", bandAuth, wrap(async (req, res) => {
@@ -1467,7 +1478,7 @@ app.post("/api/band/:id/:action", bandAuth, wrap(async (req, res) => {
     return { err: "Unknown action." };
   });
   if (out.err) return res.status(409).json({ error: out.err });
-  if (out.up) pushTo({ id: "band" + out.up.id, device: out.up.device }, "band-up", "🎸 You're up with the band!", "Head to the stage: “" + out.up.song + "”").catch(() => {});
+  if (out.up) pushTo({ id: "band" + barDay().date + ":" + out.up.id, device: out.up.device }, "band-up", "🎸 You're up with the band!", "Head to the stage: “" + out.up.song + "”").catch(() => {});
   res.json({ ok: true });
 }));
 app.get("/band", (req, res) => sendPage(req, res, "band.html"));
@@ -2026,10 +2037,10 @@ app.post("/api/kj/bump-price", wrap(async (req, res) => {
 }));
 // owner's kill switch, from the live view (owner list PIN)
 app.post("/api/watch/bump", wrap(async (req, res) => {
-  const t = Date.now(), l = (listTries.get(req.ip) || []).filter(x => t - x < 600000);
+  const t = Date.now(), l = (listTries.get(tryKey(req)) || []).filter(x => t - x < 600000);
   if (l.length >= 10) return res.status(429).json({ error: "Too many tries. Wait 10 minutes." });
   const ok = await pinIs("list", req.headers["x-watch-pin"]);
-  if (!ok) { l.push(t); listTries.set(req.ip, l); return res.status(401).json({ error: "Wrong PIN." }); }
+  if (!ok) { l.push(t); listTries.set(tryKey(req), l); return res.status(401).json({ error: "Wrong PIN." }); }
   if (req.body.price != null) {
     const v = parseInt(req.body.price, 10); if (!(v >= 1 && v <= 50)) return res.status(400).json({ error: "Pick $1 to $50 a spot." });
     await db.setSetting("bump_price", String(v)); audit("App owner", "owner", "Lock-your-spot price set to $" + v + " a spot");
@@ -2430,7 +2441,7 @@ const listTries = new Map();
    Opens with the bar owner PIN (The Dive: the owner list PIN, never the house PIN) or a manager's own login. */
 const barTries = new Map();
 async function barAuth(req, res) {
-  const t = Date.now(), l = (barTries.get(req.ip) || []).filter(x => t - x < 600000);
+  const t = Date.now(), l = (barTries.get(tryKey(req)) || []).filter(x => t - x < 600000);
   if (l.length >= 10) { res.status(429).json({ error: "Too many tries. Wait 10 minutes." }); return null; }
   const pin = String(req.headers["x-bar-pin"] || "").replace(/\D/g, ""); let nm = ""; try { nm = decodeURIComponent(String(req.headers["x-bar-name"] || "")); } catch (e) {}
   if (pin) {
@@ -2444,7 +2455,7 @@ async function barAuth(req, res) {
     if (who && who.pick) { res.status(409).json({ error: "Tap your name.", names: who.pick }); return null; }
     if (who && who.manager && who.own) return { name: who.name, manager: true };
   }
-  l.push(t); barTries.set(req.ip, l); res.status(401).json({ error: "Wrong PIN. Use the owner PIN or your manager login." }); return null;
+  l.push(t); barTries.set(tryKey(req), l); res.status(401).json({ error: "Wrong PIN. Use the owner PIN or your manager login." }); return null;
 }
 app.get("/api/bar", wrap(async (req, res) => {
   const who = await barAuth(req, res); if (!who) return;
@@ -2457,7 +2468,7 @@ app.get("/api/bar", wrap(async (req, res) => {
     dj: djNow ? { name: djNow.name, since: djNow.since || null } : null, tipsStopped: !!(djNow && off && off.name === djNow.name && off.night === barDay().date),
     state: { lyrics: (await db.getSetting("lyrics")) !== "off", multi: (await db.getSetting("multi")) === "on", open: (await db.getSetting("open")) !== "no",
       geofence: geofenceActive(await db.getSetting("geofence")), pause: await pauseState(), band: await bandPauseOn(), queue: await (async () => { const paid = await paidIds(); return (await withPhotosKJ(act.map(kjRow), act)).map(r => paid.has(r.id) ? { ...r, paid: true } : r); })(), done: (await tonightDone()).map(kjRow) },
-    moneyOff: await moneyOff(), signups: await signupStats(), phones: await phoneStats(), bump: { on: await bumpOn(), price: await bumpPrice(), list: (await getBumps()).slice().reverse() },
+    signups: await signupStats(), phones: await phoneStats(), bump: { on: await bumpOn(), price: await bumpPrice(), list: (await getBumps()).slice().reverse() },
     tips: { on: s.on, host: s.on ? s.host : null, tonight: all.slice().reverse(), byDj, total: Math.round(all.reduce((a, x) => a + x.amount, 0) * 100) / 100 },
     history: await tipStats(30)
   });
@@ -2509,10 +2520,10 @@ app.post("/api/bar/phone", wrap(async (req, res) => {
 // app owner list + house PIN recovery phones (set while signed in)
 // every owner-list PIN check counts wrong tries (10 per 10 minutes per address)
 async function listPinOk(req, res, pin) {
-  const t = Date.now(), l = (listTries.get(req.ip) || []).filter(x => t - x < 600000);
+  const t = Date.now(), l = (listTries.get(tryKey(req)) || []).filter(x => t - x < 600000);
   if (l.length >= 10) { res.status(429).json({ error: "Too many tries. Wait 10 minutes." }); return false; }
   if (await pinIs("list", pin)) return true;
-  l.push(t); listTries.set(req.ip, l); res.status(401).json({ error: "Wrong PIN." }); return false;
+  l.push(t); listTries.set(tryKey(req), l); res.status(401).json({ error: "Wrong PIN." }); return false;
 }
 app.post("/api/staff-list/phone", wrap(async (req, res) => {
   if (!(await listPinOk(req, res, req.body.pin))) return;
@@ -2535,7 +2546,7 @@ app.post("/api/forgot/start", wrap(async (req, res) => {
   if (!TW_READY) return res.status(503).json({ error: "Texting isn't set up. Ask the owner to reset your PIN." });
   const kind = String(req.body.kind || ""), ph = normPhone(req.body.phone);
   if (!ph) return res.status(400).json({ error: "Enter the 10-digit phone number on file." });
-  const t = Date.now(), k = kind + "|" + req.ip, l = (forgotHits.get(k) || []).filter(x => t - x < 600000);
+  const t = Date.now(), k = kind + "|" + tryKey(req), l = (forgotHits.get(k) || []).filter(x => t - x < 600000);
   if (l.length >= 3) return res.status(429).json({ error: "Too many tries. Wait 10 minutes." }); l.push(t); forgotHits.set(k, l);
   const tg = await forgotTarget(kind, req.body.name); if (!tg) return res.status(400).json({ error: "Unknown login." });
   if (tg.phone && tg.phone === ph) {
@@ -2547,7 +2558,7 @@ app.post("/api/forgot/start", wrap(async (req, res) => {
 app.post("/api/forgot/finish", wrap(async (req, res) => {
   if (!TW_READY) return res.status(503).json({ error: "Texting isn't set up." });
   const kind = String(req.body.kind || ""), ph = normPhone(req.body.phone), code = String(req.body.code || "").replace(/\D/g, ""), pin = String(req.body.pin || "").replace(/\D/g, "");
-  const t = Date.now(), k = "f|" + req.ip, l = (forgotHits.get(k) || []).filter(x => t - x < 600000);
+  const t = Date.now(), k = "f|" + tryKey(req), l = (forgotHits.get(k) || []).filter(x => t - x < 600000);
   if (l.length >= 8) return res.status(429).json({ error: "Too many tries. Wait 10 minutes." }); l.push(t); forgotHits.set(k, l);
   if (!ph || code.length < 4) return res.status(400).json({ error: "Enter the code from your text." });
   if (pin.length < 4 || pin.length > 8) return res.status(400).json({ error: "New PIN must be 4 to 8 digits." });
@@ -2595,10 +2606,10 @@ app.post("/api/watch/money", wrap(async (req, res) => {
 }));
 // owner's live view (/watch): opens with the owner list PIN, never the house PIN
 app.get("/api/watch", wrap(async (req, res) => {
-  const t = Date.now(), l = (listTries.get(req.ip) || []).filter(x => t - x < 600000);
+  const t = Date.now(), l = (listTries.get(tryKey(req)) || []).filter(x => t - x < 600000);
   if (l.length >= 10) return res.status(429).json({ error: "Too many tries. Wait 10 minutes." });
   const ok = await pinIs("list", req.headers["x-watch-pin"]);
-  if (!ok) { l.push(t); listTries.set(req.ip, l); return res.status(401).json({ error: "Wrong PIN." }); }
+  if (!ok) { l.push(t); listTries.set(tryKey(req), l); return res.status(401).json({ error: "Wrong PIN." }); }
   await djIdleCheck();
   const djNow = await djSession(), s = await tipState(), all = await getTips(barDay().date), act = await db.active();
   const byDj = {}; all.forEach(x => { byDj[x.to] = Math.round(((byDj[x.to] || 0) + x.amount) * 100) / 100; });
@@ -2610,18 +2621,18 @@ app.get("/api/watch", wrap(async (req, res) => {
   });
 }));
 app.post("/api/staff-list", wrap(async (req, res) => {
-  const t = Date.now(), l = (listTries.get(req.ip) || []).filter(x => t - x < 600000);
+  const t = Date.now(), l = (listTries.get(tryKey(req)) || []).filter(x => t - x < 600000);
   if (l.length >= 10) return res.status(429).json({ ok: false, error: "Too many tries. Wait 10 minutes." });
   const ok = await pinIs("list", req.body.pin);
-  if (!ok) { l.push(t); listTries.set(req.ip, l); return res.status(401).json({ ok: false, error: "Wrong PIN." }); }
+  if (!ok) { l.push(t); listTries.set(tryKey(req), l); return res.status(401).json({ ok: false, error: "Wrong PIN." }); }
   res.json({ ok: true });
 }));
 // Owner app: change the owner PIN (the "list" PIN that opens /owner, /watch, Analytics). Needs the current one.
 // The new PIN is kept hashed in settings and wins over STAFF_LIST_PIN in Render.
 app.post("/api/owner/pin", wrap(async (req, res) => {
-  const t = Date.now(), l = (listTries.get(req.ip) || []).filter(x => t - x < 600000);
+  const t = Date.now(), l = (listTries.get(tryKey(req)) || []).filter(x => t - x < 600000);
   if (l.length >= 10) return res.status(429).json({ error: "Too many tries. Wait 10 minutes." });
-  if (!(await pinIs("list", req.body.current))) { l.push(t); listTries.set(req.ip, l); return res.status(401).json({ error: "The current owner PIN isn't right." }); }
+  if (!(await pinIs("list", req.body.current))) { l.push(t); listTries.set(tryKey(req), l); return res.status(401).json({ error: "The current owner PIN isn't right." }); }
   const pin = String(req.body.pin || "").replace(/\D/g, "");
   if (pin.length < 4 || pin.length > 8) return res.status(400).json({ error: "New PIN must be 4 to 8 digits." });
   if (pin === TEMP_PIN || isDevPin(pin) || (await getHosts()).some(h => h.pin === pin) || await pinIs("house", pin)) return res.status(409).json({ error: "That PIN is taken. Pick another." });
@@ -2656,17 +2667,24 @@ app.post("/api/kj-pause", kjAuth, auditKj, wrap(async (req, res) => {
 const NN_UNDO_MS = 6 * 3600000;
 async function nnUndoInfo(){ try { const u = JSON.parse((await db.getSetting("newnight_undo")) || "null"); return u && Date.now() - u.at < NN_UNDO_MS && u.rows.length ? u : null; } catch(e){ return null; } }
 app.post("/api/kj-newnight", kjAuth, auditKj, wrap(async (req, res) => {
-  const keep = (await db.allSignups()).filter(r => ["up", "queued", "done"].includes(r.status)).map(r => ({ id: r.id, s: r.status }));
-  await db.setSetting("newnight_undo", JSON.stringify({ at: Date.now(), rows: keep }));
+  const keep = (await db.allSignups()).filter(r => ["up", "queued", "done"].includes(r.status)).map(r => ({ id: r.id, s: r.status, d: r.device }));
+  // a second tap (or a second device) clears nothing new: keep the first snapshot so Undo still brings the line back
+  if (keep.length) await db.setSetting("newnight_undo", JSON.stringify({ at: Date.now(), rows: keep }));
   await db.newNight(); res.json({ ok: true, undo: keep.length });
 }));
 app.post("/api/kj-newnight-undo", kjAuth, wrap(async (req, res) => {
   const u = await nnUndoInfo(); if (!u) return res.status(400).json({ error: "Nothing to undo. Undo works for 6 hours after Start a new night." });
-  const upNow = (await db.active()).some(r => r.status === "up");          // never put two people on stage
-  for (const r of u.rows) await db.unarchive(r.id, r.s === "up" && upNow ? "queued" : r.s);
+  const act = await db.active(); let upNow = act.some(r => r.status === "up");   // never put two people on stage
+  const inLine = new Set(act.map(r => r.device));                                  // signed up again after the clear: don't list them twice
+  let n = 0;
+  for (const r of u.rows) {
+    if (r.s !== "done" && r.d && inLine.has(r.d)) continue;
+    const st = r.s === "up" && upNow ? "queued" : r.s; if (st === "up") upNow = true;
+    await db.unarchive(r.id, st); n++;
+  }
   await db.setSetting("newnight_undo", "");
-  audit((req.kj && req.kj.name) || "KJ", "kj", "Undid Start a new night: " + u.rows.length + " sign-ups put back");
-  res.json({ ok: true, restored: u.rows.length });
+  audit((req.kj && req.kj.name) || "KJ", "kj", "Undid Start a new night: " + n + " sign-ups put back");
+  res.json({ ok: true, restored: n });
 }));
 
 /* ---------- QR code ---------- */
@@ -2733,7 +2751,7 @@ app.get("/api/start/check", wrap(async (req, res) => {
 }));
 app.post("/api/start", wrap(async (req, res) => {
   if (!TEN().house) return res.status(400).json({ error: "Start from the main sign-up page." });
-  const ip = req.ip, now = Date.now(), l = (startHits.get(ip) || []).filter(x => now - x < 3600e3);
+  const ip = tryKey(req), now = Date.now(), l = (startHits.get(ip) || []).filter(x => now - x < 3600e3);
   if (l.length >= 5) return res.status(429).json({ error: "Too many sign-ups from here. Try again in an hour." });
   const b = req.body || {};
   const type = b.type === "dj" ? "dj" : "bar";
@@ -2768,7 +2786,7 @@ app.post("/api/start", wrap(async (req, res) => {
 /* ---------- bar / DJ owner settings (/b/<slug>/setup) ---------- */
 async function ownerAuth(req, res) {
   const t = TEN(); if (t.house) { res.status(400).json({ error: "The Dive is set up in Render." }); return null; }
-  const ip = req.ip, now = Date.now(), l = (pinTries.get(ip) || []).filter(x => now - x < 600000);
+  const ip = tryKey(req), now = Date.now(), l = (pinTries.get(ip) || []).filter(x => now - x < 600000);
   if (l.length >= 20) { res.status(429).json({ error: "Too many wrong PINs. Wait 10 minutes." }); return null; }
   const fresh = await db.getTenant(t.slug);
   if (!fresh || !pinMatches(String(req.headers["x-kj-pin"] || ""), fresh.pinHash)) { l.push(now); pinTries.set(ip, l); res.status(401).json({ error: "Wrong owner PIN." }); return null; }

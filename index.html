@@ -68,6 +68,7 @@ li .t b{display:block;font-weight:500;overflow-wrap:anywhere}
 li .t span{display:block;font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
 li.up{background:rgba(57,181,74,.14)}
 #queue li{flex-wrap:wrap}
+#mineCard,#bandCard,#formCard{scroll-margin-top:170px}   /* land below the pinned bars */
 #queue li .acts{display:flex;gap:8px;flex-basis:100%;padding-left:84px;flex-wrap:wrap}   /* ❤️ / Lyrics go on their own row under the name, never squeeze it */
 #queue li .acts .likebtn{font-size:15px;padding:6px 12px}
 .linechoice{display:flex;flex-direction:column;gap:12px;margin:0 0 14px}
@@ -598,6 +599,7 @@ body.bandpause #upNext{filter:grayscale(1);opacity:.5}
       <div style="display:flex;gap:8px;margin-top:10px"><button class="ghost" id="bandChange" type="button" style="flex:1;margin:0">Change song</button><button class="ghost" id="bandCancel" type="button" style="flex:1;margin:0">Cancel</button></div>
     </div>
     <div id="bandPick">
+      <input id="bandName" maxlength="30" autocomplete="given-name" placeholder="Your name" aria-label="Your name" hidden style="margin-bottom:8px">
       <input id="bandFind" type="search" placeholder="Search the band's songs…" aria-label="Search the band's songs" autocomplete="off">
       <div class="bandlist" id="bandList" role="listbox" aria-label="The band's songs"></div>
       <button class="bandgo" id="bandGo" type="button" disabled>🎸 Sign up with the band</button>
@@ -2011,9 +2013,10 @@ async function openTerms(){
   }
   $("termsText").scrollTop = 0;
 }
+let pendingBand = false;
 function closeTerms(){ $("termsModal").hidden = true; document.body.style.overflow = ""; }
 $("termsAgree").addEventListener("change", () => { $("termsGo").disabled = !$("termsAgree").checked; $("termsErr").textContent = ""; });
-$("termsNo").addEventListener("click", () => { closeTerms(); $("err").textContent = "You need to agree to the Terms to sign up. You can also ask the host to add you."; });
+$("termsNo").addEventListener("click", () => { pendingBand = false; closeTerms(); $("err").textContent = "You need to agree to the Terms to sign up. You can also ask the host to add you."; });
 $("termsGo").addEventListener("click", async () => {
   if(!$("termsAgree").checked) return;
   $("termsGo").disabled = true; $("termsGo").textContent = "Saving…";
@@ -2022,6 +2025,7 @@ $("termsGo").addEventListener("click", async () => {
     if(!r.ok) throw new Error();
     termsAccepted = true; $("termsHint").hidden = false; closeTerms();
     if(pendingPhoto){ const f = pendingPhoto; pendingPhoto = null; if(typeof f === "string") uploadPhoto(f); else choosePhoto(f); }
+    else if(pendingBand){ pendingBand = false; $("bandGo").click(); }   // came from the band line: finish the band sign-up, not the DJ form
     else if(pendingQuick){ const q = pendingQuick; pendingQuick = null; const b = document.createElement("button"); quickSignup(q.song, q.artist, b); }
     else $("form").requestSubmit ? $("form").requestSubmit() : $("submit").click();
   }catch(e){ $("termsErr").textContent = "Couldn't save. Check your signal and try again."; $("termsGo").disabled = false; }
@@ -2600,6 +2604,7 @@ function paintBand(b, all){
   if(lineChoice === "band") $("formCard").hidden = true;
   if(!$("submit").disabled) $("submit").textContent = "🎤 Sign up with the DJ";
   $("bandCard").hidden = lineChoice !== "band" && !bMine;
+  $("bandName").hidden = !!$("name").value.trim();
   $("bandTitle").textContent = "Sing with " + (bandData.name || "the band");
   $("bandWhen").textContent = [bandData.start, bandData.end].filter(Boolean).join(" – ") + (bandData.waiting ? (bandData.start ? " · " : "") + bandData.waiting + " in line" : "");
   const m = bandData.mine;
@@ -2639,9 +2644,11 @@ $("bandGo").addEventListener("click", async () => {
       if(!r.ok){ $("bandErr").textContent = j.error || "Couldn't change it."; return; } bandChanging = false; bandSel = null; }catch(e){ $("bandErr").textContent = "No connection. Try again."; }
     refresh(); return;
   }
-  const name = $("name").value.trim();
-  if(!name){ $("bandErr").textContent = "Enter your name in the sign-up box above first."; $("name").focus(); return; }
-  if(!termsAccepted){ openTerms(); return; }
+  // first-time phones: the DJ form (with the name box) is hidden on the band line, so the band card has its own name box
+  const name = ($("name").value.trim() || $("bandName").value.trim()).slice(0, 30);
+  if(!name){ $("bandName").hidden = false; $("bandErr").textContent = "Enter your name first."; $("bandName").focus(); return; }
+  if(!$("name").value.trim()) $("name").value = name;
+  if(!termsAccepted){ pendingBand = true; openTerms(); return; }
   $("bandGo").disabled = true; $("bandGo").textContent = geofenceOn ? "Checking you're at The Dive…" : "Adding you…";
   try{
     let spot = {}; if(geofenceOn){ try{ spot = await getSpot(); }catch(e){} }

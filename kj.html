@@ -803,7 +803,7 @@ function paintBandNight(n){
 }
 $("bnOpen").addEventListener("click", () => { try{ sessionStorage.setItem("band_pin", pin); }catch(e){} });   // same PIN on the band page, no second sign-in
 $("bnTog").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { on: true }); paintBandNight({ ...bnState, ...j.night }); }catch(e){} });
-$("bnOff").addEventListener("click", async () => { const b = $("bnOff"); if(b.dataset.armed !== "1"){ b.dataset.armed = "1"; b.textContent = "Tap again to turn off"; setTimeout(() => { b.dataset.armed = ""; b.textContent = "Turn off band"; }, 4000); return; }
+$("bnOff").addEventListener("click", async () => { const b = $("bnOff"); if(b.dataset.armed !== "1"){ b.dataset.armed = "1"; b.textContent = bnState.waiting ? "Tap again: " + bnState.waiting + " waiting for the band" : "Tap again to turn off"; setTimeout(() => { b.dataset.armed = ""; b.textContent = "Turn off band"; }, 4000); return; }
   b.dataset.armed = ""; b.textContent = "Turn off band"; try{ const j = await api("/api/kj/bandnight", { on: false }); bnEditing = false; bnAdding = false; paintBandNight({ ...bnState, ...j.night }); }catch(e){} });
 ["bnName", "bnStart", "bnEnd"].forEach(id => { $(id).addEventListener("input", () => bnDirty = true); $(id).addEventListener("change", () => bnDirty = true); });
 $("bnSave").addEventListener("click", async () => { try{ const j = await api("/api/kj/bandnight", { name: $("bnName").value, start: $("bnStart").value, end: $("bnEnd").value }); bnDirty = false; bnEditing = false; paintBandNight({ ...bnState, ...j.night }); bnFlash("Saved. Singers see it now."); }catch(e){ bnFlash(e.message || "Couldn't save."); } });

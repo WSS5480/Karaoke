@@ -192,7 +192,7 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
   $("editNight").addEventListener("click", () => { nightEditing = true; nightDirty = false; paint(); $("bandName").focus(); });
   $("cancelNight").addEventListener("click", () => { nightEditing = false; nightDirty = false; paint(); });
   $("tog").addEventListener("click", async () => {
-    const b = $("tog"); if (S.night.on && b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tap again to turn off"; setTimeout(() => { b.dataset.armed = ""; paint(); }, 4000); return; }
+    const b = $("tog"); if (S.night.on && b.dataset.armed !== "1") { b.dataset.armed = "1"; const w = ((S.line || []).filter(r => r.status === "queued")).length; b.textContent = w ? "Tap again: " + w + " waiting for the band" : "Tap again to turn off"; setTimeout(() => { b.dataset.armed = ""; paint(); }, 4000); return; }
     b.dataset.armed = ""; $("nightErr").textContent = ""; try { await api("/api/band/night", { on: !S.night.on }); load(); } catch (e) { $("nightErr").textContent = e.message; } });
   $("saveNight").addEventListener("click", async () => { $("nightErr").className = "err"; $("nightErr").textContent = ""; try { await api("/api/band/night", { name: $("bandName").value, start: $("start").value, end: $("end").value }); nightDirty = false; nightEditing = false; $("nightErr").className = "ok"; $("nightErr").textContent = "Saved. Singers see it now."; setTimeout(() => $("nightErr").textContent = "", 2500); load(); } catch (e) { $("nightErr").textContent = e.message; } });
   $("out").addEventListener("click", () => { ss("band_pin"); if (S && S.me.role !== "band") { location.href = "/kj"; return; } location.reload(); });

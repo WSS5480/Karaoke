@@ -94,6 +94,8 @@ body{display:flex;flex-direction:column;height:100dvh}
     const want = (location.hash || "").slice(1);
     show(TABS.some(x => x[0] === want) ? want : (lg("dive_manager_tab") || "karaoke"));
   }
+  // a tab you left 3+ minutes ago is unloaded so it stops polling the server all night (it reloads when you tap it again)
+  setInterval(() => { document.querySelectorAll("#views iframe[data-left]").forEach(x => { if (Date.now() - Number(x.dataset.left) > 180000) x.remove(); }); }, 30000);
   function show(id){
     const tab = TABS.find(x => x[0] === id) || TABS[0];
     document.querySelectorAll("#tabs [role=tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.id === tab[0]));
@@ -103,7 +105,7 @@ body{display:flex;flex-direction:column;height:100dvh}
       $("loadbar").hidden = false; f.addEventListener("load", () => { if (!f.hidden) $("loadbar").hidden = true; f.dataset.ready = "1"; });
       f.src = tab[2]; $("views").appendChild(f); }
     else $("loadbar").hidden = f.dataset.ready === "1";
-    document.querySelectorAll("#views iframe").forEach(x => { x.hidden = x !== f; });
+    document.querySelectorAll("#views iframe").forEach(x => { if (x === f) { x.hidden = false; delete x.dataset.left; } else if (!x.hidden) { x.hidden = true; x.dataset.left = Date.now(); } });
     lg("dive_manager_tab", tab[0]); history.replaceState(null, "", "#" + tab[0]);
   }
   $("gate").addEventListener("submit", async e => {
